@@ -3,19 +3,51 @@ import sys
 from engine import Editor
 
 
+
+
+def prompt_find(stdscr,height,width):
+    query = ""
+    prefix = "Find: "
+    max_len = max(0,width - 1)
+
+    while True:
+        stdscr.move(height - 1,0)
+        stdscr.clrtoeol()
+        stdscr.addstr(height - 1,0,(prefix + query)[:max_len])
+
+        cursor_x = min(len(prefix) + len(query),max_len)
+        stdscr.move(height - 1,cursor_x)
+        stdscr.refresh()
+
+        key = stdscr.getch()
+        if key in (10,13,curses.KEY_ENTER):
+            return query
+
+        elif key == 27:
+            return None
+        elif key in (curses.KEY_BACKSPACE,127,8):
+            query = query[:-1]
+        elif 32 <= key <= 126:
+            query += chr(key)
+
+    
+
+
+
 def main(stdscr):
     curses.raw()
+    if hasattr(curses, "set_escdelay"):
+        curses.set_escdelay(25)
+
+
     filename = sys.argv[1]
-
     scroll_y = 0
-
     editor = Editor(filename)
 
-    message = ""
     while True:
+        stdscr.clear()
         height, width = stdscr.getmaxyx()
-
-        text_height = height - 1
+        text_height = max(1,height - 1)
 
         if editor.cursor_y < scroll_y:
             scroll_y = editor.cursor_y
@@ -23,18 +55,30 @@ def main(stdscr):
             scroll_y = editor.cursor_y - text_height + 1
         
         margin = len(str(len(editor.lines))) + 2
-
         stdscr.clear()
 
 
 
         for i,line in enumerate(editor.lines[scroll_y : scroll_y + text_height]):
-            line_num = f"{scroll_y + i + 1:>{margin - 2}}  "
-            stdscr.addstr(i,0,line_num)
-            stdscr.addstr(i,margin,line[:max(0,width - margin - 1)])
+            file_row = scroll_y + i
+            line_num = f"{file_row + 1:>{margin - 2}}  "
+            if margin < width:
+                max_w = max(0,width - margin - 1)
+                stdscr.addstr(i,0,line_num)
+                stdscr.addstr(i,margin,line[:max_w])
 
-        if message:
-            stdscr.addstr(height - 1,0,message[:width - 1])
+                for row,col in editor.search_matches:
+                    if row == file_row and col < max_w:
+                        end = min(col + len(editor.search_query),max_w)
+                        stdscr.addstr(i,margin + col,line[col:end],curses.A_REVERSE)
+
+        if editor.search_query:
+            if editor.search_matches:
+                status = f"Match {editor.search_index + 1}/{len(editor.search_matches)}"
+            else:
+                status = "No matches"
+            stdscr.addstr(height - 1,0,status[:max(0,width - 1)])
+
         stdscr.move(editor.cursor_y - scroll_y, min(editor.cursor_x + margin, width - 1))
 
         stdscr.refresh()
@@ -76,8 +120,15 @@ def main(stdscr):
             editor.redo()
 
         elif key == 6:
-            message = "Ctrs+F pressed!"    
+            query = prompt_find(stdscr,height,width)
+            if query is not None:
+                editor.search(query)
+        elif key == 14:
+            editor.next_match()
+        elif key == 16:
+            editor.prev_match()
+        elif key == 27:
+            editor.clear_search()
 
 
 curses.wrapper(main)
-
