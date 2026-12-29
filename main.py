@@ -22,6 +22,18 @@ def main(stdscr):
 
     scroll_y = 0
 
+    undo_list = []
+    redo_list = []
+
+    def save_state():
+        undo_list.append((lines.copy(),cursor_y,cursor_x))
+        redo_list.clear()
+
+
+
+
+
+
     while True:
         height, width = stdscr.getmaxyx()
 
@@ -64,6 +76,7 @@ def main(stdscr):
                 cursor_x += 1
 
         elif 32 <= key <= 126:
+            save_state()
             line = lines[cursor_y]
 
             lines[cursor_y] = line[:cursor_x] + chr(key)+ line[cursor_x:]
@@ -71,6 +84,7 @@ def main(stdscr):
 
         
         elif key in (10,13,curses.KEY_ENTER):
+            save_state()
             left,right = line[:cursor_x],line[cursor_x:]
 
             lines[cursor_y] = left
@@ -80,10 +94,12 @@ def main(stdscr):
 
         elif key in (curses.KEY_BACKSPACE,127,8):
             if cursor_x > 0:
+                save_state()
                 lines[cursor_y] = line[:cursor_x - 1] + line[cursor_x:]
                 cursor_x -= 1
 
             elif cursor_y >0:
+                save_state()
                 prev_len = len(lines[cursor_y - 1])
                 current = lines.pop(cursor_y)
 
@@ -94,6 +110,16 @@ def main(stdscr):
         elif key == 19:
             with open(filename,"w") as f:
                 f.write("\n".join(lines))
+
+
+        elif key == 26:
+            if undo_list:
+                redo_list.append((lines.copy(),cursor_y,cursor_x))
+                lines,cursor_y,cursor_x = undo_list.pop()
+        elif key == 25:
+            if redo_list:
+                undo_list.append((lines.copy(),cursor_y,cursor_x))
+                lines,cursor_y,cursor_x = redo_list.pop()
 
 
 curses.wrapper(main)
