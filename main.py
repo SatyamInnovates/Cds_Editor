@@ -30,6 +30,7 @@ def main(stdscr):
         stdscr.refresh()
 
         key = stdscr.getch()
+        line = lines[cursor_y]
         if key == 17:
             break
         
@@ -55,6 +56,26 @@ def main(stdscr):
             cursor_x += 1
 
         
+        elif key in (10,13,curses.KEY_ENTER):
+            left,right = line[:cursor_x],line[cursor_x:]
+
+            lines[cursor_y] = left
+            lines.insert(cursor_y + 1,right)
+            cursor_y += 1
+            cursor_x = 0
+
+        elif key in (curses.KEY_BACKSPACE,127,8):
+            if cursor_x > 0:
+                lines[cursor_y] = line[:cursor_x - 1] + line[cursor_x:]
+                cursor_x -= 1
+
+            elif cursor_y >0:
+                prev_len = len(lines[cursor_y - 1])
+                current = lines.pop(cursor_y)
+
+                lines[cursor_y - 1] + current
+                cursor_y -= 1
+                cursor_x = prev_len
 
 
 curses.wrapper(main)
