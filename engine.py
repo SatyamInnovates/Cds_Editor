@@ -74,13 +74,15 @@ class Editor:
         self.cursor_x += 1
 
     def newline(self):
-        self.save_state("enter")
+        self.save_state("newline")
         line = self.lines[self.cursor_y]
-        left, right = line[:self.cursor_x], line[self.cursor_x:]
-        self.lines[self.cursor_y] = left
-        self.lines.insert(self.cursor_y + 1, right)
+        before = line[:self.cursor_x]
+        after = line[self.cursor_x:]
+        indent = before[:len(before) - len(before.lstrip(" \t"))]
+        self.lines[self.cursor_y] = before
+        self.lines.insert(self.cursor_y + 1, indent + after)
         self.cursor_y += 1
-        self.cursor_x = 0
+        self.cursor_x = len(indent)
 
     def backspace(self):
         line = self.lines[self.cursor_y]
@@ -180,3 +182,30 @@ class Editor:
         self.search_index = (self.search_index - 1) % len(self.search_matches)
         self._jump_to_match()
 
+
+    def delete(self):
+        line = self.lines[self.cursor_y]
+        if self.cursor_x < len(line):
+            self.save_state("delete")
+            self.lines[self.cursor_y] = line[:self.cursor_x] + line[self.cursor_x + 1:]
+        elif self.cursor_y < len(self.lines):
+            self.save_state("delete")
+            self.lines[self.cursor_y] = line + self.lines.pop(self.cursor_y + 1)
+
+    def move_home(self):
+        self.cursor_x = 0
+        self.last_action = None
+
+    def move_end(self):
+        self.cursor_x = len(self.lines[self.cursor_y])
+        self.last_action = None
+
+    def insert_tab(self,size=4):
+        self.save_state("insert")
+        spaces = " " * size 
+
+        line = self.lines[self.cursor_y]
+        self.lines[self.cursor_y] = line[:self.cursor_x] + spaces + line[self.cursor_x:]
+        self.cursor_x += size
+
+    
