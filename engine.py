@@ -21,8 +21,13 @@ class Editor:
         self.last_action = None
         self.last_edit_time = 0.0
         self.group_timeout = 0.8
+        self.search_query = ""
+        self.search_matches = []
+        self.search_index = -1
+
 
     def save_state(self, action, force=False):
+        self.clear_search()
         now = time.monotonic()
         should_save = (
             force
@@ -100,7 +105,9 @@ class Editor:
 
     def undo(self):
         self.last_action = None
+        
         if self.undo_list:
+            self.clear_search()
             self.redo_list.append(
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
             )
@@ -109,7 +116,67 @@ class Editor:
     def redo(self):
         self.last_action = None
         if self.redo_list:
+            self.clear_search()
             self.undo_list.append(
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
             )
             self.lines, self.cursor_y, self.cursor_x = self.redo_list.pop()
+
+
+    def clear_search(self):
+        self.search_query = ""
+        self.search_matches = []
+        self.search_index = -1
+
+    def _jump_to_match(self):
+        self.cursor_y,self.cursor_x = self.search_matches[self.search_index]
+        self.last_action = None
+
+
+    def search(self,query):
+        if not query:
+            self.clear_search()
+            return
+
+        self.search_query = query
+        self.search_matches = []
+        l_query = query.lower()
+
+        for row,line in enumerate(self.lines):
+            start = 0
+            line_h = line.lower()
+
+            while True:
+                col = line_h.find(l_query,start)
+                if col == -1:
+                    break
+
+                self.search_matches.append((row,col))
+                start = col + len(l_query)
+
+        if not self.search_matches:
+            self.search_index = -1
+            return
+
+        self.search_index = 0
+        for i,match in enumerate(self.search_matches):
+            if match >= (self.cursor_y,self.cursor_x):
+                self.search_index = i
+                break
+        self._jump_to_match()
+
+
+    def next_match(self):
+        if not self.search_matches:
+            return
+
+        self.search_index = (self.search_index + 1) % len(self.search_matches)
+        self._jump_to_match()
+
+    def prev_match(self):
+        if not self.search_matches:
+            return 
+
+        self.search_index = (self.search_index - 1) % len(self.search_matches)
+        self._jump_to_match()
+
