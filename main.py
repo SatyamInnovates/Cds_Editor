@@ -3,6 +3,7 @@ import sys
 
 
 def main(stdscr):
+    curses.raw()
     filename = sys.argv[1]
     try:
         with open(filename) as f:
@@ -19,14 +20,27 @@ def main(stdscr):
     cursor_y = 0
     cursor_x = 0
 
+    scroll_y = 0
 
     while True:
+        height, width = stdscr.getmaxyx()
+
+        if cursor_y < scroll_y:
+            scroll_y = cursor_y
+        elif cursor_y >= scroll_y + height:
+            scroll_y = cursor_y - height + 1
+        
+        margin = len(str(len(lines))) + 2
+
         stdscr.clear()
-        curses.raw()
-        for i,line in enumerate(lines):
-            stdscr.addstr(i,0,line)
-            
-        stdscr.move(cursor_y,cursor_x)
+
+        for i,line in enumerate(lines[scroll_y : scroll_y + height]):
+            line_num = f"{scroll_y + i + 1:>{margin - 2}}  "
+            stdscr.addstr(i,0,line_num)
+            stdscr.addstr(i,margin,line[:max(0,width - margin - 1)])
+
+        stdscr.move(cursor_y - scroll_y, min(cursor_x + margin, width - 1))
+
         stdscr.refresh()
 
         key = stdscr.getch()
@@ -73,9 +87,13 @@ def main(stdscr):
                 prev_len = len(lines[cursor_y - 1])
                 current = lines.pop(cursor_y)
 
-                lines[cursor_y - 1] + current
+                lines[cursor_y - 1] += current
                 cursor_y -= 1
                 cursor_x = prev_len
+
+        elif key == 19:
+            with open(filename,"w") as f:
+                f.write("\n".join(lines))
 
 
 curses.wrapper(main)
