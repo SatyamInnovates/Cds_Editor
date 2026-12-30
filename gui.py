@@ -1,5 +1,6 @@
 import customtkinter as ctk
 import os
+import subprocess
 from tkinter import TclError , filedialog,messagebox
 import sys
 from engine import Editor
@@ -30,9 +31,20 @@ toolbar = ctk.CTkFrame(app, height=46, corner_radius=0, fg_color=panel)
 toolbar.pack(side="top", fill="x")
 toolbar.pack_propagate(False)
 ctk.CTkLabel(toolbar, text="CDS EDITOR", font=("Segoe UI", 13, "bold"), text_color=text_color).pack(side="left", padx=18)
+ctk.CTkButton(toolbar, text="▶ Run", width=86, height=30, corner_radius=6, fg_color="#3478d4", hover_color="#2865b7", font=("Segoe UI", 12, "bold"), command=lambda: run_file()).pack(side="right", padx=12)
 
 status = ctk.CTkLabel(app, text="", anchor="w", padx=12, height=30, fg_color=panel, text_color=muted, font=("Segoe UI", 11))
 status.pack(side="bottom", fill="x")
+
+output_panel = ctk.CTkFrame(app, height=190, corner_radius=0, fg_color=panel)
+output_header = ctk.CTkFrame(output_panel, height=36, fg_color="transparent")
+output_header.pack(fill="x", padx=12)
+output_header.pack_propagate(False)
+ctk.CTkLabel(output_header, text="OUTPUT", font=("Segoe UI", 10, "bold"), text_color=muted).pack(side="left")
+ctk.CTkButton(output_header, text="×", width=28, height=26, corner_radius=5, fg_color="transparent", hover_color=raised, text_color=muted, command=lambda: toggle_output()).pack(side="right", pady=4)
+output_text = ctk.CTkTextbox(output_panel, height=145, corner_radius=6, border_width=0, fg_color=background, text_color=text_color, font=("Consolas", 12), wrap="word")
+output_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+output_text.configure(state="disabled")
 
 sidebar = ctk.CTkFrame(app, width=220, corner_radius=0, fg_color=panel)
 sidebar.pack(side="left", fill="y")
@@ -62,6 +74,41 @@ divider.bind("<B1-Motion>",resize_sidebar)
 
 editor = ctk.CTkTextbox(app, font=("Consolas", 14), corner_radius=0, border_width=0, fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 editor.pack(fill="both",expand=True)
+
+
+def toggle_output():
+    if output_panel.winfo_manager():
+        output_panel.pack_forget()
+    else:
+        output_panel.pack(side="bottom", fill="x")
+
+
+def run_file():
+    sync()
+    ed.save()
+    update_status()
+    if not output_panel.winfo_manager():
+        toggle_output()
+    path = os.path.abspath(ed.filename)
+    try:
+        result = subprocess.run([sys.executable, path], cwd=os.path.dirname(path), capture_output=True, text=True, errors="replace")
+        output = result.stdout + ("\n" if result.stdout and result.stderr and not result.stdout.endswith("\n") else "") + result.stderr
+        if not output:
+            output = f"Process finished with exit code {result.returncode}."
+    except OSError as error:
+        output = str(error)
+    output_text.configure(state="normal")
+    output_text.delete("1.0", "end")
+    output_text.insert("1.0", output)
+    output_text.configure(state="disabled")
+
+
+def output_shortcut(event):
+    toggle_output()
+    return "break"
+
+
+app.bind("<Control-grave>", output_shortcut)
 
 cd = ColorDelegator()
 for tag in cd.tagdefs.values():
