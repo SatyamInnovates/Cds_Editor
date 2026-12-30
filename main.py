@@ -130,5 +130,19 @@ def main(stdscr):
         elif key == 27:
             editor.clear_search()
 
+        elif key == curses.KEY_DC:
+            editor.delete()
+
+        elif key == (curses.KEY_HOME):
+            editor.move_home()
+
+        elif key == curses.KEY_END:
+            editor.move_end()
+
+        elif key == 9:
+            editor.insert_tab()
+
+            
+
 
 curses.wrapper(main)
