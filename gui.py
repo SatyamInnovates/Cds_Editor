@@ -1,6 +1,6 @@
 import customtkinter as ctk
-
-from tkinter import TclError
+import os
+from tkinter import TclError , filedialog,messagebox
 import sys
 from engine import Editor
 
@@ -21,6 +21,30 @@ toolbar.pack(side="top" , fill="x")
 status = ctk.CTkLabel(app,text="",anchor="w",padx=10)
 status.pack(side="bottom",fill="x")
 
+
+sidebar = ctk.CTkFrame(app,width=150,corner_radius=0,fg_color="#20242f")
+sidebar.pack(side="left",fill="y")
+sidebar.pack_propagate(False)
+ctk.CTkLabel(sidebar,text="EXPLORER",anchor="w").pack(fill="x",padx=10,pady=8)
+
+file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transparent")
+
+
+for i in range(30):
+    ctk.CTkLabel(file_list,text=f"Item {i}").pack(anchor="w")
+file_list.pack(fill="both", expand=True)
+
+
+divider = ctk.CTkFrame(app,width=5,corner_radius=0,fg_color="#2b2d31",cursor="sb_h_double_arrow") 
+divider.pack(side="left",fill="y")
+
+def resize_sidebar(event):
+    new_w = event.x_root - sidebar.winfo_rootx()
+    new_width =  max(100,min(new_w , 400))
+    sidebar.configure(width=new_width)
+
+     
+divider.bind("<B1-Motion>",resize_sidebar)   
 
 editor = ctk.CTkTextbox(app,font=("Consolas",14),corner_radius=0)
 editor.pack(fill="both",expand=True)
