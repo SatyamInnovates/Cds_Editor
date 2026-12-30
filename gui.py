@@ -3,38 +3,54 @@ import os
 from tkinter import TclError , filedialog,messagebox
 import sys
 from engine import Editor
-
+from idlelib.colorizer import ColorDelegator
+from idlelib.percolator import Percolator
 
 ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
+
+
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 app = ctk.CTk()
-app.title("Cds_Editor")
-app.geometry("900x600")
+app.title("Cds Editor")
+app.geometry("1000x650")
+app.minsize(720, 440)
 
+background = "#17191f"
+panel = "#20232b"
+raised = "#292d37"
+muted = "#929aaa"
+text_color = "#e3e7ee"
 
-toolbar = ctk.CTkFrame(app,height=40,corner_radius=0)
-toolbar.pack(side="top" , fill="x")
+app.configure(fg_color=background)
 
-status = ctk.CTkLabel(app,text="",anchor="w",padx=10)
-status.pack(side="bottom",fill="x")
+toolbar = ctk.CTkFrame(app, height=46, corner_radius=0, fg_color=panel)
+toolbar.pack(side="top", fill="x")
+toolbar.pack_propagate(False)
+ctk.CTkLabel(toolbar, text="CDS EDITOR", font=("Segoe UI", 13, "bold"), text_color=text_color).pack(side="left", padx=18)
 
+status = ctk.CTkLabel(app, text="", anchor="w", padx=12, height=30, fg_color=panel, text_color=muted, font=("Segoe UI", 11))
+status.pack(side="bottom", fill="x")
 
-sidebar = ctk.CTkFrame(app,width=150,corner_radius=0,fg_color="#20242f")
-sidebar.pack(side="left",fill="y")
+sidebar = ctk.CTkFrame(app, width=220, corner_radius=0, fg_color=panel)
+sidebar.pack(side="left", fill="y")
 sidebar.pack_propagate(False)
-ctk.CTkLabel(sidebar,text="EXPLORER",anchor="w").pack(fill="x",padx=10,pady=8)
 
-file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transparent")
+header = ctk.CTkFrame(sidebar, height=42, fg_color="transparent")
+header.pack(fill="x")
+header.pack_propagate(False)
 
+ctk.CTkLabel(header, text="EXPLORER", anchor="w", font=("Segoe UI", 11, "bold"), text_color=muted).pack(side="left", padx=14)
+ctk.CTkButton(header, text="+", width=28, height=28, corner_radius=6, fg_color="transparent", hover_color=raised, text_color=text_color, font=("Segoe UI", 17), command=lambda: create_file()).pack(side="right", padx=8)
 
+file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transparent", scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 file_list.pack(fill="both", expand=True)
 
 
-divider = ctk.CTkFrame(app,width=5,corner_radius=0,fg_color="#2b2d31",cursor="sb_h_double_arrow") 
-divider.pack(side="left",fill="y")
+divider = ctk.CTkFrame(app, width=1, corner_radius=0, fg_color="#343844", cursor="sb_h_double_arrow")
+divider.pack(side="left", fill="y")
 
 def resize_sidebar(event):
     new_w = event.x_root - sidebar.winfo_rootx()
@@ -44,8 +60,18 @@ def resize_sidebar(event):
      
 divider.bind("<B1-Motion>",resize_sidebar)   
 
-editor = ctk.CTkTextbox(app,font=("Consolas",14),corner_radius=0)
+editor = ctk.CTkTextbox(app, font=("Consolas", 14), corner_radius=0, border_width=0, fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 editor.pack(fill="both",expand=True)
+
+cd = ColorDelegator()
+for tag in cd.tagdefs.values():
+    if tag:
+        tag["background"] = ""
+
+
+
+cd.tagdefs["DEFINITION"]["foreground"] = "#61afef"
+Percolator(editor._textbox).insertfilter(cd)
 
 
 def update_status():
@@ -56,6 +82,7 @@ def update_status():
 def position(index):
     row, col = map(int, editor.index(index).split("."))
     return row - 1, col
+
 
 
 def sync(event=None):
@@ -136,7 +163,11 @@ def load_files():
                     text=f"{'▾' if expanded else '▸'} {name}",
                     anchor="w",
                     fg_color="transparent",
-                    hover_color="#2b2d31",
+                    hover_color=raised,
+                    text_color=text_color,
+                    font=("Segoe UI", 12),
+                    height=28,
+                    corner_radius=5,
                     command=lambda p=path: toggle_folder(p)
                 ).pack(fill="x", padx=padding, pady=1)
                 if expanded:
@@ -147,11 +178,36 @@ def load_files():
                     text=name,
                     anchor="w",
                     fg_color="transparent",
-                    hover_color="#2b2d31",
+                    hover_color=raised,
+                    text_color="#b9c1ce",
+                    font=("Segoe UI", 12),
+                    height=28,
+                    corner_radius=5,
                     command=lambda p=path: open_file(p)
                 ).pack(fill="x", padx=padding, pady=1)
 
     add_entries(current_folder)
+
+
+
+def create_file():
+    new_file = ctk.CTkInputDialog(text="File name:",title='New File').get_input()
+
+    if not new_file or not new_file.strip():
+        return
+    
+    path = os.path.join(current_folder,new_file.strip())
+
+    if not os.path.exists(path):
+        open(path,"w").close()
+
+
+    load_files()
+    open_file(path)
+
+
+
+    
 
 
 
