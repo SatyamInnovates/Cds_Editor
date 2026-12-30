@@ -7,8 +7,10 @@ from engine import Editor
 from idlelib.colorizer import ColorDelegator
 from idlelib.percolator import Percolator
 
-ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
 
+
+ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
+save_job = None
 
 
 ctk.set_appearance_mode("dark")
@@ -135,6 +137,7 @@ def position(index):
 def sync(event=None):
     modified = editor.edit_modified()
     if modified:
+        schedule_autosave()
         ed.save_state("edit", force=True)
         ed.lines = editor.get("1.0", "end-1c").split("\n")
         editor.edit_modified(False)
@@ -172,6 +175,10 @@ expanded_folders = set()
 
 def open_file(path):
     global ed
+
+    if save_job is not None:
+        app.after_cancel(save_job)
+        do_autosave()
 
     try:
         ed = Editor(path)
@@ -262,6 +269,8 @@ def run(fn, *args):
     sync()
     fn(*args)
     render()
+    if ed.dirty:
+        schedule_autosave()
     return "break"
 
 
@@ -314,6 +323,43 @@ editor.bind("<Button-1>", lambda e: app.after_idle(sync))
 editor.bind("<ButtonRelease-1>", sync)
 editor.bind("<<Selection>>", sync)
 editor.bind("<<Modified>>", sync)
+
+
+def do_autosave():
+    global save_job
+    save_job = None
+    sync()
+    if ed.dirty:
+        ed.save()
+        update_status()
+
+
+
+def schedule_autosave():
+    global save_job
+    if save_job is not None:
+        app.after_cancel(save_job)
+
+
+    save_job = app.after(1000,do_autosave)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 render()
 load_files()
