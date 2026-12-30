@@ -30,8 +30,6 @@ ctk.CTkLabel(sidebar,text="EXPLORER",anchor="w").pack(fill="x",padx=10,pady=8)
 file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transparent")
 
 
-for i in range(30):
-    ctk.CTkLabel(file_list,text=f"Item {i}").pack(anchor="w")
 file_list.pack(fill="both", expand=True)
 
 
@@ -95,6 +93,68 @@ def render():
     update_status()
 
 
+current_folder = os.path.dirname(os.path.abspath(ed.filename))
+expanded_folders = set()
+
+def open_file(path):
+    global ed
+
+    try:
+        ed = Editor(path)
+    except (OSError,UnicodeDecodeError):
+        return
+    render()
+
+
+def toggle_folder(path):
+    if path in expanded_folders:
+        expanded_folders.remove(path)
+    else:
+        expanded_folders.add(path)
+    load_files()
+
+
+def load_files():
+    for w in file_list.winfo_children():
+        w.destroy()
+
+    def add_entries(folder, depth=0):
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            return
+
+        names.sort(key=lambda name: (not os.path.isdir(os.path.join(folder, name)), name.casefold()))
+        for name in names:
+            path = os.path.join(folder, name)
+            padding = (4 + depth * 14, 4)
+
+            if os.path.isdir(path):
+                expanded = path in expanded_folders
+                ctk.CTkButton(
+                    file_list,
+                    text=f"{'▾' if expanded else '▸'} {name}",
+                    anchor="w",
+                    fg_color="transparent",
+                    hover_color="#2b2d31",
+                    command=lambda p=path: toggle_folder(p)
+                ).pack(fill="x", padx=padding, pady=1)
+                if expanded:
+                    add_entries(path, depth + 1)
+            elif os.path.isfile(path):
+                ctk.CTkButton(
+                    file_list,
+                    text=name,
+                    anchor="w",
+                    fg_color="transparent",
+                    hover_color="#2b2d31",
+                    command=lambda p=path: open_file(p)
+                ).pack(fill="x", padx=padding, pady=1)
+
+    add_entries(current_folder)
+
+
+
 def run(fn, *args):
     sync()
     fn(*args)
@@ -153,5 +213,6 @@ editor.bind("<<Selection>>", sync)
 editor.bind("<<Modified>>", sync)
 
 render()
+load_files()
 editor.focus_set()
 app.mainloop()
