@@ -6,7 +6,6 @@ import time
 
 
 def prompt_find(stdscr,height,width,prefix="Find: "):
-    query = ""
     prefix = "Find: "
     max_len = max(0,width - 1)
 
@@ -204,9 +203,6 @@ def main(stdscr):
                     continue
 
                 if bstate & curses.BUTTON4_PRESSED:
-                    if dragging:
-                        editor.cursor_y,editor.cursor_x = row,col
-                    dragging = False
                     scroll_y = max(0, scroll_y - 3)
                     editor.cursor_y = min(editor.cursor_y, scroll_y + text_height - 1)
                     editor.cursor_x = min(editor.cursor_x, len(editor.lines[editor.cursor_y]))
@@ -222,13 +218,12 @@ def main(stdscr):
                     if bstate & curses.BUTTON1_PRESSED:
                         now = time.monotonic()
                         if now - last_click_time < 0.4 and (row,col) == last_click_pos:
+                            line = editor.lines[row]
                             start = end = col
                             while start > 0 and (line[start - 1].isalnum() or line[start - 1] == "_"): start -= 1
                             while end < len(line) and (line[end].isalnum() or line[end] == "_"): end += 1
                             dragging = False
                             last_click_time = 0
-                            editor.sel_anchor = (row,start)
-                            editor.cursor_y,editor.cursor_x = row , end
                             last_click_time = 0.0
                         else:
                             last_click_time , last_click_pos,dragging = now , (row,col), True
@@ -237,10 +232,10 @@ def main(stdscr):
                         editor.cursor_y , editor.cursor_x = row ,col
                         editor.sel_anchor = (row,col)
                         
-
                     elif bstate & curses.BUTTON1_RELEASED:
                         if dragging == True:
                             editor.cursor_y , editor.cursor_x  = row , col
+                            dragging = False
 
                     elif dragging and (bstate & curses.REPORT_MOUSE_POSITION):
                         editor.cursor_y,editor.cursor_x = row , col
