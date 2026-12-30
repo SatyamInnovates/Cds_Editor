@@ -58,6 +58,7 @@ def main(stdscr):
         stdscr.clear()
 
 
+        sel = editor._get_selected_range()
 
         for i,line in enumerate(editor.lines[scroll_y : scroll_y + text_height]):
             file_row = scroll_y + i
@@ -71,6 +72,13 @@ def main(stdscr):
                     if row == file_row and col < max_w:
                         end = min(col + len(editor.search_query),max_w)
                         stdscr.addstr(i,margin + col,line[col:end],curses.A_REVERSE)
+                if sel:
+                    (sy,sx),(ey,ex) = sel
+                    if sy <= file_row <= ey:
+                        c1 = min(sx if file_row == sy else 0,max_w)
+                        c2 = min(ex if file_row == ey else len(line),max_w)
+                        if c2 > c1:
+                            stdscr.addstr(i,margin + c1,line[c1:c2],curses.A_REVERSE)
 
         star = "*" if editor.dirty else ""
         status = f"{editor.filename}{star}"
@@ -101,16 +109,17 @@ def main(stdscr):
             if stdscr.getch() in (ord("y") , ord("Y")):
                 break           
 
-
-
-        
         if key == curses.KEY_UP:
+            editor.sel_anchor = None
             editor.move_up()
         elif key == curses.KEY_DOWN:
+            editor.sel_anchor = None
             editor.move_down()
         elif key == curses.KEY_LEFT:
+            editor.sel_anchor = None
             editor.move_left()
         elif key == curses.KEY_RIGHT:
+            editor.sel_anchor = None
             editor.move_right()
 
 
@@ -120,7 +129,6 @@ def main(stdscr):
         
         elif key in (10,13,curses.KEY_ENTER):
             editor.newline()
-
 
         elif key in (curses.KEY_BACKSPACE,127,8):
             editor.backspace()
@@ -161,5 +169,22 @@ def main(stdscr):
             if name:
                 editor.save_as(name)
 
+        elif key in (curses.KEY_SLEFT, curses.KEY_SRIGHT, curses.KEY_SR, curses.KEY_SF):
+            if editor.sel_anchor is None:
+                editor.sel_anchor = (editor.cursor_y, editor.cursor_x)
+            if key == curses.KEY_SLEFT:
+                editor.move_left()
+            elif key == curses.KEY_SRIGHT:
+                editor.move_right()
+            elif key == curses.KEY_SR:
+                editor.move_up()
+            elif key == curses.KEY_SF:
+                editor.move_down()
+        elif key == 3:
+            editor.copy()
+        elif key == 24:
+            editor.cut()
+        elif key == 22:
+            editor.paste()
 
 curses.wrapper(main)

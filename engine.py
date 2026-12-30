@@ -25,6 +25,8 @@ class Editor:
         self.search_matches = []
         self.search_index = -1
         self.dirty = False
+        self.clipboard = ""
+        self.sel_anchor = None
 
 
 
@@ -120,6 +122,7 @@ class Editor:
         self.last_action = None
         
         if self.undo_list:
+            self.sel_anchor = None
             self.clear_search()
             self.redo_list.append(
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
@@ -130,6 +133,7 @@ class Editor:
     def redo(self):
         self.last_action = None
         if self.redo_list:
+            self.sel_anchor = None
             self.clear_search()
             self.undo_list.append(
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
@@ -221,3 +225,78 @@ class Editor:
         self.cursor_x += size
 
 
+
+    def _get_selected_range(self):
+        if self.sel_anchor is None:
+            return None
+
+        cursor = (self.cursor_y , self.cursor_x)
+        
+        if self.sel_anchor  == cursor:
+            return None
+
+        if self.sel_anchor < cursor:
+            return self.sel_anchor,cursor
+        return cursor,self.sel_anchor
+
+
+    def _delete_selection(self):
+        sel = self._get_selected_range()
+
+        if sel is None:
+            self.sel_anchor = None
+            return
+
+        (sy, sx), (ey, ex) = sel
+        before = self.lines[sy][:sx]
+        after = self.lines[ey][ex:]
+        self.lines[sy : ey + 1] = [before + after]
+        self.cursor_y = sy
+        self.cursor_x = sx
+        self.sel_anchor = None
+
+
+
+    def copy(self):
+        sel = self._get_selected_range()
+        if sel is None:
+            return
+
+        (sy,sx),(ey,ex) = sel
+
+        parts = self.lines[sy:ey + 1]
+        parts[-1] = parts[-1][:ex]
+        parts[0] = parts[0][sx:]
+        self.clipboard = "\n".join(parts)
+
+    def cut(self):
+        if self._get_selected_range() is None:
+            return
+        self.copy()
+        self.save_state("cut")
+        self._delete_selection()
+
+
+    def paste(self):
+        if not self.clipboard:
+            return
+
+        self.save_state("paste")
+        if self._get_selected_range() is not None:
+            self._delete_selection()
+        self.sel_anchor = None
+
+        line = self.lines[self.cursor_y]
+        before = line[:self.cursor_x]
+        after = line[self.cursor_x:]
+
+        chunks = self.clipboard.split("\n")
+        chunks[0] = before + chunks[0]
+        chunks[-1] = chunks[-1] + after 
+
+        self.lines[self.cursor_y:self.cursor_y + 1] = chunks
+        self.cursor_y += len(chunks) - 1
+        self.cursor_x = len(chunks[-1]) - len(after)
+
+
+    
