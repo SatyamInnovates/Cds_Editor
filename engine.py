@@ -24,6 +24,8 @@ class Editor:
         self.search_query = ""
         self.search_matches = []
         self.search_index = -1
+        self.dirty = False
+
 
 
     def save_state(self, action, force=False):
@@ -42,6 +44,8 @@ class Editor:
 
         self.last_action = action
         self.last_edit_time = now
+        self.dirty = True
+
 
     def move_up(self):
         self.last_action = None
@@ -104,6 +108,13 @@ class Editor:
         self.last_action = None
         with open(self.filename, "w") as f:
             f.write("\n".join(self.lines))
+            self.dirty = False
+
+
+    def save_as(self,new_filename):
+        self.filename = new_filename
+        self.save()
+
 
     def undo(self):
         self.last_action = None
@@ -114,6 +125,7 @@ class Editor:
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
             )
             self.lines, self.cursor_y, self.cursor_x = self.undo_list.pop()
+            self.dirty = True
 
     def redo(self):
         self.last_action = None
@@ -123,7 +135,7 @@ class Editor:
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
             )
             self.lines, self.cursor_y, self.cursor_x = self.redo_list.pop()
-
+            self.dirty = True
 
     def clear_search(self):
         self.search_query = ""
@@ -208,4 +220,4 @@ class Editor:
         self.lines[self.cursor_y] = line[:self.cursor_x] + spaces + line[self.cursor_x:]
         self.cursor_x += size
 
-    
+

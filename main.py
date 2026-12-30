@@ -72,12 +72,15 @@ def main(stdscr):
                         end = min(col + len(editor.search_query),max_w)
                         stdscr.addstr(i,margin + col,line[col:end],curses.A_REVERSE)
 
+        star = "*" if editor.dirty else ""
+        status = f"{editor.filename}{star}"
+
         if editor.search_query:
             if editor.search_matches:
-                status = f"Match {editor.search_index + 1}/{len(editor.search_matches)}"
+                status += f" | Match {editor.search_index + 1}/{len(editor.search_matches)}"
             else:
-                status = "No matches"
-            stdscr.addstr(height - 1,0,status[:max(0,width - 1)])
+                status += " | No matches"
+        stdscr.addstr(height - 1,0,status[:max(0,width - 1)])
 
         stdscr.move(editor.cursor_y - scroll_y, min(editor.cursor_x + margin, width - 1))
 
@@ -85,9 +88,18 @@ def main(stdscr):
 
         key = stdscr.getch()
 
+
         
         if key == 17:
-            break
+            if not editor.dirty:
+                break
+
+            stdscr.move(height - 1,0)
+            stdscr.clrtoeol()
+            stdscr.addstr(height - 1,0,"Unsaved! Quit? (y/n)"[:max(0,width - 1)]) 
+            stdscr.refresh()
+            if stdscr.getch() in (ord("y") , ord("Y")):
+                break           
 
         
         if key == curses.KEY_UP:
@@ -142,7 +154,7 @@ def main(stdscr):
         elif key == 9:
             editor.insert_tab()
 
-            
+
 
 
 curses.wrapper(main)
