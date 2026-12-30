@@ -6,13 +6,11 @@ class Editor:
         self.filename = filename
         try:
             with open(filename) as f:
-                self.lines = f.read().splitlines()
+                self.lines = f.read().split("\n")
         except FileNotFoundError:
             self.lines = [""]
 
-        if not self.lines:
-            self.lines = [""]
-
+        self.saved_lines = self.lines.copy()
         self.cursor_y = 0
         self.cursor_x = 0
 
@@ -72,7 +70,8 @@ class Editor:
             self.cursor_x += 1
 
     def insert_char(self, ch):
-        self.save_state("type", force=(ch == " "))
+        if not self._delete_selection():
+            self.save_state("type", force=(ch == " "))
         line = self.lines[self.cursor_y]
         self.lines[self.cursor_y] = (
             line[:self.cursor_x] + ch + line[self.cursor_x:]
@@ -80,7 +79,8 @@ class Editor:
         self.cursor_x += 1
 
     def newline(self):
-        self.save_state("newline")
+        if not self._delete_selection():
+            self.save_state("newline")
         line = self.lines[self.cursor_y]
         before = line[:self.cursor_x]
         after = line[self.cursor_x:]
@@ -91,6 +91,8 @@ class Editor:
         self.cursor_x = len(indent)
 
     def backspace(self):
+        if self._delete_selection():
+            return
         line = self.lines[self.cursor_y]
         if self.cursor_x > 0:
             self.save_state("delete")
@@ -110,7 +112,8 @@ class Editor:
         self.last_action = None
         with open(self.filename, "w") as f:
             f.write("\n".join(self.lines))
-            self.dirty = False
+        self.saved_lines = self.lines.copy()
+        self.dirty = False
 
 
     def save_as(self,new_filename):
@@ -128,7 +131,7 @@ class Editor:
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
             )
             self.lines, self.cursor_y, self.cursor_x = self.undo_list.pop()
-            self.dirty = True
+            self.dirty = self.lines != self.saved_lines
 
     def redo(self):
         self.last_action = None
@@ -139,7 +142,7 @@ class Editor:
                 (self.lines.copy(), self.cursor_y, self.cursor_x)
             )
             self.lines, self.cursor_y, self.cursor_x = self.redo_list.pop()
-            self.dirty = True
+            self.dirty = self.lines != self.saved_lines
 
     def clear_search(self):
         self.search_query = ""
@@ -200,11 +203,13 @@ class Editor:
 
 
     def delete(self):
+        if self._delete_selection():
+            return
         line = self.lines[self.cursor_y]
         if self.cursor_x < len(line):
             self.save_state("delete")
             self.lines[self.cursor_y] = line[:self.cursor_x] + line[self.cursor_x + 1:]
-        elif self.cursor_y < len(self.lines):
+        elif self.cursor_y < len(self.lines) - 1:
             self.save_state("delete")
             self.lines[self.cursor_y] = line + self.lines.pop(self.cursor_y + 1)
 
@@ -217,7 +222,8 @@ class Editor:
         self.last_action = None
 
     def insert_tab(self,size=4):
-        self.save_state("insert")
+        if not self._delete_selection():
+            self.save_state("insert")
         spaces = " " * size 
 
         line = self.lines[self.cursor_y]
@@ -245,8 +251,9 @@ class Editor:
 
         if sel is None:
             self.sel_anchor = None
-            return
+            return False
 
+        self.save_state("selection", force=True)
         (sy, sx), (ey, ex) = sel
         before = self.lines[sy][:sx]
         after = self.lines[ey][ex:]
@@ -254,6 +261,7 @@ class Editor:
         self.cursor_y = sy
         self.cursor_x = sx
         self.sel_anchor = None
+        return True
 
 
 
@@ -273,7 +281,6 @@ class Editor:
         if self._get_selected_range() is None:
             return
         self.copy()
-        self.save_state("cut")
         self._delete_selection()
 
 
@@ -281,10 +288,8 @@ class Editor:
         if not self.clipboard:
             return
 
-        self.save_state("paste")
-        if self._get_selected_range() is not None:
-            self._delete_selection()
-        self.sel_anchor = None
+        if not self._delete_selection():
+            self.save_state("paste", force=True)
 
         line = self.lines[self.cursor_y]
         before = line[:self.cursor_x]
@@ -297,6 +302,3 @@ class Editor:
         self.lines[self.cursor_y:self.cursor_y + 1] = chunks
         self.cursor_y += len(chunks) - 1
         self.cursor_x = len(chunks[-1]) - len(after)
-
-
-    

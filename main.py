@@ -31,8 +31,6 @@ def prompt_find(stdscr,height,width,prefix="Find: "):
 
     
 
-
-
 def main(stdscr):
     curses.raw()
 
