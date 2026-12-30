@@ -5,7 +5,7 @@ from engine import Editor
 
 
 
-def prompt_find(stdscr,height,width):
+def prompt_find(stdscr,height,width,prefix="Find: "):
     query = ""
     prefix = "Find: "
     max_len = max(0,width - 1)
@@ -101,6 +101,8 @@ def main(stdscr):
             if stdscr.getch() in (ord("y") , ord("Y")):
                 break           
 
+
+
         
         if key == curses.KEY_UP:
             editor.move_up()
@@ -154,7 +156,10 @@ def main(stdscr):
         elif key == 9:
             editor.insert_tab()
 
-
+        elif key == 1:
+            name = prompt_find(stdscr,height,width,"Save As: ")
+            if name:
+                editor.save_as(name)
 
 
 curses.wrapper(main)
