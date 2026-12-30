@@ -1,7 +1,7 @@
 import customtkinter as ctk
 import os
 import subprocess
-from tkinter import TclError , filedialog,messagebox
+from tkinter import TclError , filedialog,messagebox,Canvas
 import sys
 from engine import Editor
 from idlelib.colorizer import ColorDelegator
@@ -11,6 +11,9 @@ from idlelib.percolator import Percolator
 
 ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
 save_job = None
+
+
+
 
 
 ctk.set_appearance_mode("dark")
@@ -74,9 +77,41 @@ def resize_sidebar(event):
      
 divider.bind("<B1-Motion>",resize_sidebar)   
 
-editor = ctk.CTkTextbox(app, font=("Consolas", 14), corner_radius=0, border_width=0, fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
-editor.pack(fill="both",expand=True)
+editor_area = ctk.CTkFrame(app,corner_radius=0,fg_color=background)
+editor_area.pack(fill="both",expand=True)
 
+line_numbers = Canvas(editor_area,width=48,bg=background,highlightthickness=0)
+line_numbers.pack(side="left",fill="y")
+
+
+editor = ctk.CTkTextbox(editor_area, font=("Consolas", 14), corner_radius=0, border_width=0, fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
+editor.pack(side="left", fill="both", expand=True)
+
+
+def update_line_numbers():
+    line_numbers.delete("all")
+
+    i = editor._textbox.index("@0,0")
+
+    while True:
+        dline = editor._textbox.dlineinfo(i)
+        if dline is None:
+            break
+
+        y = dline[1] + editor._textbox.winfo_y()
+
+        linenum = i.split(".")[0]
+        line_numbers.create_text(40, y, anchor="ne", text=linenum, fill=muted, font=editor._textbox.cget("font"))
+
+        i = editor._textbox.index(f"{i}+1line")
+
+
+def on_scroll(*args):
+    editor._y_scrollbar.set(*args)
+    update_line_numbers()
+
+editor._textbox.configure(yscrollcommand=on_scroll)
+editor.bind("<Configure>",lambda e: update_line_numbers())
 
 def toggle_output():
     if output_panel.winfo_manager():
@@ -137,6 +172,7 @@ def position(index):
 def sync(event=None):
     modified = editor.edit_modified()
     if modified:
+        update_line_numbers()
         schedule_autosave()
         ed.save_state("edit", force=True)
         ed.lines = editor.get("1.0", "end-1c").split("\n")
@@ -168,7 +204,7 @@ def render():
     editor.mark_set("insert", f"{ed.cursor_y + 1}.{ed.cursor_x}")
     editor.see("insert")
     update_status()
-
+    update_line_numbers()
 
 current_folder = os.path.dirname(os.path.abspath(ed.filename))
 expanded_folders = set()
