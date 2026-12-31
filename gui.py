@@ -984,11 +984,30 @@ editor.bind("<BackSpace>", lambda e: run(ed.backspace))
 editor.bind("<Delete>", lambda e: run(ed.delete))
 editor.bind("<Tab>", lambda e: run(ed.insert_tab, tab_width))
 
+PAIRS = {
+    "(":")",
+    "{":"}",
+    "[":"]",
+    '"' :'"',
+    "'":"'"
+}
+
+
+
+def insert_pair(ch):
+    ed.insert_char(ch)
+    ed.insert_char(PAIRS[ch])
+    ed.cursor_x -= 1
+
+
+
 
 
 
 def on_key(event):
     if not (event.state & 0x4) and len(event.char) == 1 and event.char.isprintable():
+        if event.char in PAIRS:
+            return run(insert_pair,event.char)
         return run(ed.insert_char, event.char)
     app.after_idle(sync)
 
@@ -1025,13 +1044,6 @@ def schedule_autosave():
 
 
     save_job = app.after(1000,do_autosave)
-
-
-
-
-
-
-
 
 
 
