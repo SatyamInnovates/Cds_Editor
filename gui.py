@@ -22,7 +22,6 @@ else:
 
 
 
-
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
@@ -115,6 +114,13 @@ divider.bind("<B1-Motion>",resize_sidebar)
 editor_area = ctk.CTkFrame(app,corner_radius=0,fg_color=background)
 editor_area.pack(fill="both",expand=True)
 
+open_tabs = {}
+
+tab_bar = ctk.CTkFrame(editor_area,height=34,fg_color="#131c3a",corner_radius=0)
+tab_bar.pack(fill="x",side="top")
+tab_bar.pack_propagate(False)
+
+
 line_numbers = Canvas(editor_area,width=48,bg=background,highlightthickness=0)
 line_numbers.pack(side="left",fill="y")
 
@@ -123,6 +129,7 @@ editor = ctk.CTkTextbox(editor_area, font=("monospace", font_size), corner_radiu
 editor.pack(side="left", fill="both", expand=True)
 editor.tag_config("current_line", background="#252934")
 editor._textbox.tag_lower("current_line")
+
 
 
 def highlight_current_line():
@@ -505,6 +512,37 @@ def render():
     update_code_view()
     highlight_current_line()
 
+
+def highlight_active_tab():
+    for path,btn in open_tabs.items():
+        if path == current_file:
+            btn.configure(fg_color="#252934",text_color="white")
+        else:
+            btn.configure(fg_color="#17191f",text_color="#8a91a0")
+
+
+def add_tab(path):
+    if not path:
+        return
+
+    if path not in open_tabs:
+        name = os.path.basename(path)
+        btn = ctk.CTkButton(
+            tab_bar,
+            text=name,
+            width=0,
+            height=28,
+            corner_radius=4,
+            fg_color="#0A0C11",
+            hover_color="#262A27",
+            command=lambda p=path: open_file(p),
+        )
+        btn.pack(side="left",padx=(4,0),pady=3)
+        open_tabs[path] = btn
+
+    highlight_active_tab()
+
+    
 current_folder = os.path.dirname(os.path.abspath(ed.filename))
 expanded_folders = set()
 
@@ -522,6 +560,7 @@ def open_file(path):
     folded_lines.clear()
     render()
     load_files()
+    add_tab(ed.filename)
 
 
 def toggle_folder(path):
