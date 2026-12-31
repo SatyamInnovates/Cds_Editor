@@ -1,17 +1,22 @@
 import customtkinter as ctk
 import os
 import subprocess
-from tkinter import TclError , filedialog,messagebox,Canvas
+from tkinter import TclError , filedialog,Canvas,Menu,messagebox
 import sys
 from engine import Editor
 from idlelib.colorizer import ColorDelegator
 from idlelib.percolator import Percolator
-
+import shutil
 
 
 ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
 save_job = None
 
+if not ed.filename:
+    current_file = "Untitled.txt"
+
+else:
+    current_file = ed.filename
 
 
 
@@ -225,6 +230,7 @@ def open_file(path):
     except (OSError,UnicodeDecodeError):
         return
     render()
+    load_files()
 
 
 def toggle_folder(path):
@@ -235,10 +241,28 @@ def toggle_folder(path):
     load_files()
 
 
+def show_menu(event, path):
+    menu = Menu(app, tearoff=0)
+    menu.add_command(label="Rename", command=lambda: rename_item(path))
+    menu.add_command(label="Delete", command=lambda: delete_item(path))
+    try:
+        menu.tk_popup(event.x_root, event.y_root)
+    finally:
+        menu.grab_release()
+
+
+def bind_right_click(btn, path):
+    for widget in (btn, getattr(btn, "_canvas", None), getattr(btn, "_text_label", None)):
+        if widget is not None:
+            widget.bind("<Button-3>", lambda e, p=path: show_menu(e, p))
+
+
+
 def load_files():
     for w in file_list.winfo_children():
         w.destroy()
 
+    active_path = os.path.normcase(os.path.abspath(ed.filename))
     def add_entries(folder, depth=0):
         try:
             names = os.listdir(folder)
@@ -252,7 +276,7 @@ def load_files():
 
             if os.path.isdir(path):
                 expanded = path in expanded_folders
-                ctk.CTkButton(
+                btn = ctk.CTkButton(
                     file_list,
                     text=f"{'▾' if expanded else '▸'} {name}",
                     anchor="w",
@@ -263,22 +287,29 @@ def load_files():
                     height=28,
                     corner_radius=5,
                     command=lambda p=path: toggle_folder(p)
-                ).pack(fill="x", padx=padding, pady=1)
+                )
+                btn.pack(fill="x", padx=padding, pady=1)
+                bind_right_click(btn,path)
                 if expanded:
                     add_entries(path, depth + 1)
+
             elif os.path.isfile(path):
-                ctk.CTkButton(
+                is_active = os.path.normcase(os.path.abspath(path)) == active_path
+                btn = ctk.CTkButton(
                     file_list,
                     text=name,
                     anchor="w",
-                    fg_color="transparent",
+                    fg_color=raised if is_active else "transparent",
                     hover_color=raised,
-                    text_color="#b9c1ce",
-                    font=("Segoe UI", 12),
+                    text_color=text_color if is_active else "#b9c1ce",
+                    font=("Segoe UI", 12, "bold") if is_active else ("Segoe UI", 12),
                     height=28,
                     corner_radius=5,
                     command=lambda p=path: open_file(p)
-                ).pack(fill="x", padx=padding, pady=1)
+                )
+                btn.pack(fill="x", padx=padding, pady=1)
+
+                bind_right_click(btn, path)
 
     add_entries(current_folder)
 
@@ -301,6 +332,27 @@ def create_file():
 
 
 
+def create_folder():
+    new_folder = ctk.CTkInputDialog(text="Folder name:",title="New folder").get_input()
+
+    if not new_folder or not new_folder.strip():
+        return
+
+    path = os.path.join(current_folder,new_folder.strip())
+
+    if os.path.exists(path):
+        messagebox.showerror("error","That name already exists")
+        return
+
+    try:
+        os.makedirs(path)
+    except OSError as e:
+        messagebox.showerror("Error",f"Cound not create folder :( {e}")
+        return
+
+    load_files()
+
+
 def open_folder():
     global current_folder
     folder_path = filedialog.askdirectory()
@@ -320,6 +372,93 @@ def open_folder():
 def refresh_explorer():
 
     load_files()
+
+
+
+def rename_item(path):
+    current_name = os.path.basename(path)
+    new_name = ctk.CTkInputDialog(text="New Name:",title="Rename").get_input()
+
+    if current_name == new_name:
+        return
+
+    if  not new_name or not new_name.strip():
+        return
+
+    
+    new_path = os.path.join(os.path.dirname(path),new_name)
+
+    if os.path.exists(new_path):
+        messagebox.showerror("error","Path already exists")
+        return
+
+    
+
+    if save_job is not None:
+        app.after_cancel(save_job)
+        do_autosave()
+
+    try:
+        os.rename(path, new_path)
+    except OSError as e:
+        messagebox.showerror("Error", f"Could not rename: {e}")
+        return
+
+    if os.path.abspath(ed.filename) == os.path.abspath(path):
+        ed.filename = os.path.abspath(new_path)
+        update_status()
+
+    load_files() 
+
+
+
+def delete_item(path):
+    global ed ,save_job
+    delete_path = os.path.basename(path)
+    mes = messagebox.askyesno("Confirm",f"Are you sure? You wanna delete {delete_path}")
+
+    if not mes:
+        return
+
+    is_active = os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(ed.filename))
+    
+    if is_active and save_job is not None:
+        app.after_cancel(save_job)
+        save_job = None
+
+    if os.path.normcase(os.path.abspath(path)) == ed.filename and save_job is not None:
+        app.after_cancel(save_job)
+        save_job = None
+
+    try:
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+    except OSError as e:
+        messagebox.showerror("error",f"Can't delete that :( {e}")
+        return
+
+
+    if is_active:
+        ed = Editor("Untitled.txt")
+        render()
+
+    expanded_folders.discard(path)
+    load_files()
+    
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -368,6 +507,8 @@ editor.bind("<Return>", lambda e: run(ed.newline))
 editor.bind("<BackSpace>", lambda e: run(ed.backspace))
 editor.bind("<Delete>", lambda e: run(ed.delete))
 editor.bind("<Tab>", lambda e: run(ed.insert_tab))
+
+
 
 
 def on_key(event):
