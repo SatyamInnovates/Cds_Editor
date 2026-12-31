@@ -2,15 +2,21 @@ import customtkinter as ctk
 import os
 import subprocess
 import re
+import shlex
 from tkinter import TclError, filedialog, Canvas, Menu, messagebox, BooleanVar, font as tkfont
 import sys
 from engine import Editor
 import shutil
-
+import threading
+import queue
 
 ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
 save_job = None
 font_size = 14
+
+shell_name = os.environ.get("SHELL", "/bin/bash")
+shell = subprocess.Popen([shell_name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+
 
 
 
@@ -74,13 +80,13 @@ output_divider.pack(side="top",fill="x")
 output_header = ctk.CTkFrame(output_panel, height=36, fg_color="transparent")
 output_header.pack(fill="x", padx=12)
 output_header.pack_propagate(False)
-output_title = ctk.CTkLabel(output_header, text="OUTPUT", font=("Segoe UI", 10, "bold"), text_color=muted)
+output_title = ctk.CTkLabel(output_header, text="TERMINAL", font=("Segoe UI", 10, "bold"), text_color=muted)
 output_title.pack(side="left")
 output_close_button = ctk.CTkButton(output_header, text="×", width=28, height=26, corner_radius=5, fg_color="transparent", hover_color=raised, text_color=muted, command=lambda: toggle_output())
 output_close_button.pack(side="right", pady=4)
 output_text = ctk.CTkTextbox(output_panel, height=145, corner_radius=6, border_width=0, fg_color=background, text_color=text_color, font=("Consolas", 12), wrap="word")
 output_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-output_text.configure(state="disabled")
+
 
 sidebar = ctk.CTkFrame(app, width=220, corner_radius=0, fg_color=panel)
 sidebar.pack(side="left", fill="y")
@@ -253,17 +259,9 @@ def run_file():
     if not output_panel.winfo_manager():
         toggle_output()
     path = os.path.abspath(ed.filename)
-    try:
-        result = subprocess.run([sys.executable, path], cwd=os.path.dirname(path), capture_output=True, text=True, errors="replace")
-        output = result.stdout + ("\n" if result.stdout and result.stderr and not result.stdout.endswith("\n") else "") + result.stderr
-        if not output:
-            output = f"Process finished with exit code {result.returncode}."
-    except OSError as error:
-        output = str(error)
-    output_text.configure(state="normal")
-    output_text.delete("1.0", "end")
-    output_text.insert("1.0", output)
-    output_text.configure(state="disabled")
+    folder = os.path.dirname(path)
+    command = f"cd {shlex.quote(folder)} && {shlex.quote(sys.executable)} {shlex.quote(path)}"
+    send_shell_command(command)
 
 
 def output_shortcut(event):
@@ -511,6 +509,68 @@ def sync(event=None):
         update_status()
         highlight_current_line()
     
+
+shell_queue = queue.Queue()
+
+def read_shell():                       
+    for line in shell.stdout:
+        shell_queue.put(line)
+
+
+output_text.mark_set("input_start", "end-1c")    
+output_text.mark_gravity("input_start", "left")
+
+
+def show_shell_output():
+    while not shell_queue.empty():
+        incoming = shell_queue.get()
+        typed = output_text.get("input_start", "end-1c")
+        output_text.delete("input_start", "end-1c")
+        output_text.insert("input_start", incoming)
+        output_text.mark_set("input_start", f"input_start+{len(incoming)}c")
+        output_text.insert("end-1c", typed)
+        output_text.mark_set("insert", "end-1c")
+        output_text.see("end")
+    app.after(100, show_shell_output)
+
+
+def send_shell_command(command):
+    shell.stdin.write(command + "\n")
+    shell.stdin.write("printf '\\n--------\\n'\n")
+    shell.stdin.flush()
+
+
+def on_enter(event):
+    command = output_text.get("input_start", "end-1c")  
+    output_text.insert("end", "\n")
+    output_text.mark_set("insert", "end-1c")
+    output_text.mark_set("input_start", "end-1c")
+    if command.strip():
+        send_shell_command(command)
+    return "break"                
+
+def on_backspace(event):
+    if output_text.compare("insert", "<=", "input_start"):
+        return "break"           
+
+
+def keep_shell_input(event):
+    if output_text.compare("insert", "<", "input_start"):
+        output_text.tag_remove("sel", "1.0", "end")
+        output_text.mark_set("insert", "end-1c")
+
+
+output_text.bind("<Return>", on_enter)
+output_text.bind("<BackSpace>", on_backspace)
+output_text.bind("<Key>", keep_shell_input, add="+")
+
+
+
+
+threading.Thread(target=read_shell, daemon=True).start()
+toggle_output()
+show_shell_output()
+
 
 
 def render():
