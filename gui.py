@@ -98,6 +98,13 @@ line_numbers.pack(side="left",fill="y")
 
 editor = ctk.CTkTextbox(editor_area, font=("monospace", font_size), corner_radius=0, border_width=0, fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 editor.pack(side="left", fill="both", expand=True)
+editor.tag_config("current_line", background="#252934")
+editor._textbox.tag_lower("current_line")
+
+
+def highlight_current_line():
+    editor.tag_remove("current_line", "1.0", "end")
+    editor.tag_add("current_line", "insert linestart", "insert lineend+1c")
 
 
 
@@ -128,8 +135,6 @@ def zoom_shortcut(event):
         return reset_font()
 
 
-# Use bind_all because key events come from the focused inner Tk text widget,
-# not from the root window itself. Inspecting keysym also handles shifted '='.
 app.bind_all("<Control-KeyPress>", zoom_shortcut, add="+")
 
 
@@ -141,7 +146,6 @@ def zoom_with_wheel(event):
     return "break"
 
 
-# MouseWheel is used on Windows and macOS; Button-4/5 are used on Linux.
 editor.bind("<Control-MouseWheel>", zoom_with_wheel)
 editor.bind("<Control-Button-4>", lambda e: change_font(2))
 editor.bind("<Control-Button-5>", lambda e: change_font(-2))
@@ -252,6 +256,8 @@ def sync(event=None):
         ed.last_action = None
         ed.cursor_y, ed.cursor_x = cursor
         update_status()
+        highlight_current_line()
+    
 
 
 def render():
@@ -266,6 +272,7 @@ def render():
     editor.see("insert")
     update_status()
     update_line_numbers()
+    highlight_current_line()
 
 current_folder = os.path.dirname(os.path.abspath(ed.filename))
 expanded_folders = set()
@@ -524,7 +531,6 @@ def delete_item(path):
     expanded_folders.discard(path)
     load_files()
     
-
 
 
 
