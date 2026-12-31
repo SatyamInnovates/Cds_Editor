@@ -241,14 +241,39 @@ def toggle_folder(path):
     load_files()
 
 
+active_menu = None
+
+
+def close_menu(event=None):
+    global active_menu
+
+    if active_menu is not None:
+        active_menu.unpost()
+        active_menu = None
+
+
+def on_click_outside(event):
+    if active_menu is not None and event.widget != active_menu:
+        close_menu()
+
+app.bind_all("<Button-1>", on_click_outside, add="+")
+app.bind_all("<Escape>", close_menu, add="+")
+
+
 def show_menu(event, path):
+    global active_menu
+    close_menu()
+
     menu = Menu(app, tearoff=0)
     menu.add_command(label="Rename", command=lambda: rename_item(path))
     menu.add_command(label="Delete", command=lambda: delete_item(path))
+    active_menu = menu
     try:
         menu.tk_popup(event.x_root, event.y_root)
     finally:
         menu.grab_release()
+
+    return "break"
 
 
 def bind_right_click(btn, path):
