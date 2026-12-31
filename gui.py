@@ -1,11 +1,10 @@
 import customtkinter as ctk
 import os
 import subprocess
-from tkinter import TclError , filedialog,Canvas,Menu,messagebox
+import re
+from tkinter import TclError, filedialog, Canvas, Menu, messagebox, BooleanVar, font as tkfont
 import sys
 from engine import Editor
-from idlelib.colorizer import ColorDelegator
-from idlelib.percolator import Percolator
 import shutil
 
 
@@ -31,20 +30,40 @@ app = ctk.CTk()
 app.title("Cds Editor")
 app.geometry("1000x650")
 app.minsize(720, 440)
+show_guides_var = BooleanVar(master=app, value=True)
+show_whitespace_var = BooleanVar(master=app, value=False)
 
 background = "#17191f"
 panel = "#20232b"
 raised = "#292d37"
 muted = "#929aaa"
 text_color = "#e3e7ee"
+guide_color = "#343844"
+space_color = "#343844"
+tab_color = "#46516a"
+accent_color = "#3478d4"
+theme_name = "Dark"
+tab_width = 4
+show_guides = True
+show_whitespace = False
+folded_lines = set()
+fold_blocks_map = {}
 
 app.configure(fg_color=background)
 
 toolbar = ctk.CTkFrame(app, height=46, corner_radius=0, fg_color=panel)
 toolbar.pack(side="top", fill="x")
 toolbar.pack_propagate(False)
-ctk.CTkLabel(toolbar, text="CDS EDITOR", font=("Segoe UI", 13, "bold"), text_color=text_color).pack(side="left", padx=18)
-ctk.CTkButton(toolbar, text="▶ Run", width=86, height=30, corner_radius=6, fg_color="#3478d4", hover_color="#2865b7", font=("Segoe UI", 12, "bold"), command=lambda: run_file()).pack(side="right", padx=12)
+title_label = ctk.CTkLabel(toolbar, text="CDS EDITOR", font=("Segoe UI", 13, "bold"), text_color=text_color)
+title_label.pack(side="left", padx=18)
+breadcrumb = ctk.CTkLabel(toolbar, text="", anchor="w", font=("Segoe UI", 11), text_color=muted)
+breadcrumb.pack(side="left", fill="x", expand=True, padx=10)
+settings_button = ctk.CTkButton(toolbar, text="Settings", width=76, height=30, corner_radius=6, fg_color="transparent", hover_color=raised, text_color=text_color, command=lambda: open_settings())
+settings_button.pack(side="right", padx=(4, 8))
+view_button = ctk.CTkButton(toolbar, text="View", width=60, height=30, corner_radius=6, fg_color="transparent", hover_color=raised, text_color=text_color, command=lambda: show_view_menu())
+view_button.pack(side="right", padx=4)
+run_button = ctk.CTkButton(toolbar, text="▶ Run", width=86, height=30, corner_radius=6, fg_color=accent_color, hover_color="#2865b7", font=("Segoe UI", 12, "bold"), command=lambda: run_file())
+run_button.pack(side="right", padx=8)
 
 status = ctk.CTkLabel(app, text="", anchor="w", padx=12, height=30, fg_color=panel, text_color=muted, font=("Segoe UI", 11))
 status.pack(side="bottom", fill="x")
@@ -53,8 +72,10 @@ output_panel = ctk.CTkFrame(app, height=190, corner_radius=0, fg_color=panel)
 output_header = ctk.CTkFrame(output_panel, height=36, fg_color="transparent")
 output_header.pack(fill="x", padx=12)
 output_header.pack_propagate(False)
-ctk.CTkLabel(output_header, text="OUTPUT", font=("Segoe UI", 10, "bold"), text_color=muted).pack(side="left")
-ctk.CTkButton(output_header, text="×", width=28, height=26, corner_radius=5, fg_color="transparent", hover_color=raised, text_color=muted, command=lambda: toggle_output()).pack(side="right", pady=4)
+output_title = ctk.CTkLabel(output_header, text="OUTPUT", font=("Segoe UI", 10, "bold"), text_color=muted)
+output_title.pack(side="left")
+output_close_button = ctk.CTkButton(output_header, text="×", width=28, height=26, corner_radius=5, fg_color="transparent", hover_color=raised, text_color=muted, command=lambda: toggle_output())
+output_close_button.pack(side="right", pady=4)
 output_text = ctk.CTkTextbox(output_panel, height=145, corner_radius=6, border_width=0, fg_color=background, text_color=text_color, font=("Consolas", 12), wrap="word")
 output_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 output_text.configure(state="disabled")
@@ -67,12 +88,14 @@ header = ctk.CTkFrame(sidebar, height=42, fg_color="transparent")
 header.pack(fill="x")
 header.pack_propagate(False)
 
-ctk.CTkLabel(header, text="EXPLORER", anchor="w", font=("Segoe UI", 11, "bold"), text_color=muted).pack(side="left", padx=14)
-
-
-ctk.CTkButton(header,text="🔄",width=28,height=28,corner_radius=2,fg_color="transparent",hover_color=raised,text_color=text_color, font=("Segoe UI", 17), command=lambda: refresh_explorer()).pack(side="right", padx=6)
-ctk.CTkButton(header, text="+", width=28, height=28, corner_radius=6, fg_color="transparent", hover_color=raised, text_color=text_color, font=("Segoe UI", 17), command=lambda: create_file()).pack(side="right", padx=8)
-ctk.CTkButton(header,text="📂",width=28,height=28,corner_radius=4,fg_color="transparent",hover_color=raised,text_color=text_color, font=("Segoe UI", 17), command=lambda: open_folder()).pack(side="right", padx=6)
+explorer_title = ctk.CTkLabel(header, text="EXPLORER", anchor="w", font=("Segoe UI", 11, "bold"), text_color=muted)
+explorer_title.pack(side="left", padx=14)
+refresh_button = ctk.CTkButton(header, text="🔄", width=28, height=28, corner_radius=2, fg_color="transparent", hover_color=raised, text_color=text_color, font=("Segoe UI", 17), command=lambda: refresh_explorer())
+refresh_button.pack(side="right", padx=6)
+new_file_button = ctk.CTkButton(header, text="+", width=28, height=28, corner_radius=6, fg_color="transparent", hover_color=raised, text_color=text_color, font=("Segoe UI", 17), command=lambda: create_file())
+new_file_button.pack(side="right", padx=8)
+open_folder_button = ctk.CTkButton(header, text="📂", width=28, height=28, corner_radius=4, fg_color="transparent", hover_color=raised, text_color=text_color, font=("Segoe UI", 17), command=lambda: open_folder())
+open_folder_button.pack(side="right", padx=6)
 
 file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transparent", scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 file_list.pack(fill="both", expand=True)
@@ -114,6 +137,7 @@ def change_font(step):
     font_size =  max(5,min(font_size + step, 40))
     editor.configure(font=("monospace",font_size))
     line_numbers.configure(width=max(48,font_size * 3 + 6))
+    set_tab_width(tab_width)
 
     app.after_idle(update_line_numbers)
     return "break"
@@ -154,21 +178,36 @@ editor.bind("<Control-Button-5>", lambda e: change_font(-2))
 
 def update_line_numbers():
     line_numbers.delete("all")
+    content_lines = editor.get("1.0", "end-1c").split("\n")
+    first = int(editor._textbox.index("@0,0").split(".")[0])
+    last = int(editor._textbox.index(f"@0,{editor._textbox.winfo_height()}").split(".")[0]) + 2
+    width = int(line_numbers.cget("width"))
 
-    i = editor._textbox.index("@0,0")
-
-    while True:
-        dline = editor._textbox.dlineinfo(i)
+    for row in range(first, min(last, len(content_lines) + 1)):
+        dline = editor._textbox.dlineinfo(f"{row}.0")
         if dline is None:
-            break
-
+            continue
         y = dline[1] + editor._textbox.winfo_y()
+        line = content_lines[row - 1]
+        indent = line[:len(line) - len(line.lstrip(" \t"))].replace("\t", " " * tab_width)
+        depth = len(indent) // max(1, tab_width)
+        if show_guides:
+            for level in range(1, min(depth, 5) + 1):
+                x = 7 + (level - 1) * 5
+                line_numbers.create_line(x, y, x, y + dline[3], fill=guide_color)
+        if row in fold_blocks_map:
+            symbol = "▸" if row in folded_lines else "▾"
+            line_numbers.create_text(5, y, anchor="nw", text=symbol, fill=accent_color, font=editor._textbox.cget("font"))
+        line_numbers.create_text(width - 8, y, anchor="ne", text=str(row), fill=muted, font=editor._textbox.cget("font"))
 
-        linenum = i.split(".")[0]
-        x = int(line_numbers.cget("width")) - 8
-        line_numbers.create_text(x, y, anchor="ne", text=linenum, fill=muted, font=editor._textbox.cget("font"))
 
-        i = editor._textbox.index(f"{i}+1line")
+def line_number_click(event):
+    row = int(editor._textbox.index(f"@0,{event.y}").split(".")[0])
+    toggle_fold(row)
+    return "break"
+
+
+line_numbers.bind("<Button-1>", line_number_click)
 
 
 def on_scroll(*args):
@@ -212,20 +251,212 @@ def output_shortcut(event):
 
 app.bind("<Control-grave>", output_shortcut)
 
-cd = ColorDelegator()
-for tag in cd.tagdefs.values():
-    if tag:
-        tag["background"] = ""
+
+language_map = {
+    ".py": "python", ".pyw": "python", ".js": "javascript", ".jsx": "javascript",
+    ".ts": "javascript", ".tsx": "javascript", ".java": "c", ".c": "c", ".h": "c",
+    ".cpp": "c", ".hpp": "c", ".cs": "c", ".go": "c", ".rs": "c", ".php": "c",
+    ".html": "html", ".htm": "html", ".xml": "html", ".css": "css", ".scss": "css",
+    ".json": "json", ".yaml": "python", ".yml": "python", ".sh": "python", ".rb": "python",
+    ".sql": "c", ".lua": "c", ".kt": "c", ".swift": "c"
+}
+
+language_keywords = {
+    "python": "and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield True False None",
+    "javascript": "async await break case catch class const continue debugger default delete do else export extends finally for from function if import in instanceof let new of return static super switch this throw try typeof var void while with yield true false null undefined",
+    "c": "auto bool break case char class const continue default do double else enum extern false float for if int long namespace new private protected public return short signed sizeof static struct switch template this throw true try typedef typename union unsigned using virtual void volatile while",
+    "css": "important",
+    "json": "true false null"
+}
+
+syntax_colors = {
+    "syntax_keyword": "#c678dd",
+    "syntax_string": "#98c379",
+    "syntax_comment": "#7f8794",
+    "syntax_number": "#d19a66",
+    "syntax_definition": "#61afef",
+    "syntax_tag": "#e06c75",
+    "syntax_attribute": "#d19a66"
+}
+
+for tag_name, tag_color in syntax_colors.items():
+    editor.tag_config(tag_name, foreground=tag_color)
+editor.tag_config("folded", elide=True)
+editor.tag_config("whitespace_space", background=space_color)
+editor.tag_config("whitespace_tab", background=tab_color, underline=True)
 
 
+def highlight_syntax():
+    content = editor.get("1.0", "end-1c")
+    for tag_name in syntax_colors:
+        editor.tag_remove(tag_name, "1.0", "end")
 
-cd.tagdefs["DEFINITION"]["foreground"] = "#61afef"
-Percolator(editor._textbox).insertfilter(cd)
+    language = language_map.get(os.path.splitext(ed.filename)[1].lower())
+    if language is None:
+        return
+
+    if language == "python":
+        comment_pattern = r"#[^\n]*"
+    elif language == "html":
+        comment_pattern = r"<!--[\s\S]*?-->"
+    else:
+        comment_pattern = r"//[^\n]*|/\*[\s\S]*?\*/"
+
+    string_pattern = r"\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"
+
+    def mark(pattern, tag_name, group=0):
+        for match in re.finditer(pattern, content, re.MULTILINE):
+            start, end = match.span(group)
+            if end > start:
+                editor.tag_add(tag_name, f"1.0+{start}c", f"1.0+{end}c")
+
+    words = language_keywords.get(language, "").split()
+    if words:
+        pattern = r"\b(?:" + "|".join(re.escape(word) for word in words) + r")\b"
+        mark(pattern, "syntax_keyword")
+    mark(r"\b\d+(?:\.\d+)?\b", "syntax_number")
+    mark(r"\b(?:def|class|function|fn|struct|enum|interface)\s+([A-Za-z_$][\w$]*)", "syntax_definition", 1)
+    mark(string_pattern, "syntax_string")
+    mark(comment_pattern, "syntax_comment")
+
+    if language == "html":
+        mark(r"</?\s*[A-Za-z][\w:-]*", "syntax_tag")
+        mark(r"\b[A-Za-z_:][\w:.-]*(?=\s*=)", "syntax_attribute")
+    if language == "css":
+        mark(r"[A-Za-z_-][\w-]*(?=\s*:)", "syntax_attribute")
+    if language == "json":
+        mark(r"\"(?:\\.|[^\"\\])*\"(?=\s*:)", "syntax_definition")
+
+
+def update_whitespace():
+    editor.tag_remove("whitespace_space", "1.0", "end")
+    editor.tag_remove("whitespace_tab", "1.0", "end")
+    if not show_whitespace:
+        return
+    content = editor.get("1.0", "end-1c")
+    for match in re.finditer(r" +", content):
+        editor.tag_add("whitespace_space", f"1.0+{match.start()}c", f"1.0+{match.end()}c")
+    for match in re.finditer(r"\t+", content):
+        editor.tag_add("whitespace_tab", f"1.0+{match.start()}c", f"1.0+{match.end()}c")
+
+
+def find_fold_blocks():
+    lines = editor.get("1.0", "end-1c").split("\n")
+    extension = os.path.splitext(ed.filename)[1].lower()
+    blocks = {}
+
+    if extension in {".py", ".pyw", ".yaml", ".yml", ".sh"}:
+        for row, line in enumerate(lines, 1):
+            if not line.rstrip().endswith(":"):
+                continue
+            indent = len(line) - len(line.lstrip(" \t"))
+            end = row
+            for next_row in range(row + 1, len(lines) + 1):
+                next_line = lines[next_row - 1]
+                if not next_line.strip():
+                    continue
+                next_indent = len(next_line) - len(next_line.lstrip(" \t"))
+                if next_indent <= indent:
+                    break
+                end = next_row
+            if end > row:
+                blocks[row] = end
+        return blocks
+
+    if extension in {".html", ".htm", ".xml"}:
+        stack = []
+        void_tags = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+        for row, line in enumerate(lines, 1):
+            for match in re.finditer(r"</?\s*([A-Za-z][\w:-]*)[^>]*>", line):
+                name = match.group(1).lower()
+                token = match.group(0)
+                if token.startswith("</"):
+                    for index in range(len(stack) - 1, -1, -1):
+                        if stack[index][0] == name:
+                            start = stack[index][1]
+                            del stack[index:]
+                            if row > start:
+                                blocks[start] = row
+                            break
+                elif name not in void_tags and not token.rstrip().endswith("/>"):
+                    stack.append((name, row))
+        return blocks
+
+    stack = []
+    for row, line in enumerate(lines, 1):
+        clean = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|//.*|/\*.*?\*/", "", line)
+        for char in clean:
+            if char == "{":
+                stack.append(row)
+            elif char == "}" and stack:
+                start = stack.pop()
+                if row > start:
+                    blocks[start] = row
+    return blocks
+
+
+def update_fold_blocks():
+    global fold_blocks_map
+    fold_blocks_map = find_fold_blocks()
+    folded_lines.intersection_update(fold_blocks_map)
+    editor.tag_remove("folded", "1.0", "end")
+    line_count = int(editor.index("end-1c").split(".")[0])
+    for start, end in fold_blocks_map.items():
+        if start not in folded_lines:
+            continue
+        first = f"{start + 1}.0"
+        last = f"{end + 1}.0" if end < line_count else "end"
+        editor.tag_add("folded", first, last)
+    app.after_idle(update_line_numbers)
+
+
+def update_code_view():
+    highlight_syntax()
+    update_whitespace()
+    update_fold_blocks()
+    update_line_numbers()
+
+
+def toggle_fold(row):
+    if row not in fold_blocks_map:
+        return
+    if row in folded_lines:
+        folded_lines.remove(row)
+    else:
+        folded_lines.add(row)
+    update_fold_blocks()
+    update_line_numbers()
+
+
+def fold_all():
+    folded_lines.update(fold_blocks_map)
+    update_fold_blocks()
+    update_line_numbers()
+
+
+def unfold_all():
+    folded_lines.clear()
+    update_fold_blocks()
+    update_line_numbers()
+
+
+def update_breadcrumbs():
+    try:
+        path = os.path.relpath(ed.filename, current_folder)
+    except (NameError, ValueError):
+        path = os.path.basename(ed.filename)
+    context = ""
+    for line in ed.lines[:ed.cursor_y + 1]:
+        match = re.match(r"\s*(?:class|def|function|fn|struct|interface)\s+([A-Za-z_$][\w$]*)", line)
+        if match:
+            context = match.group(1)
+    breadcrumb.configure(text=f"{path}  ›  {context}" if context else path)
 
 
 def update_status():
     star = "*" if ed.dirty else ""
     status.configure(text=f"{ed.filename}{star}  |  Ln {ed.cursor_y + 1}, Col {ed.cursor_x + 1}")
+    update_breadcrumbs()
 
 
 def position(index):
@@ -237,11 +468,11 @@ def position(index):
 def sync(event=None):
     modified = editor.edit_modified()
     if modified:
-        update_line_numbers()
         schedule_autosave()
         ed.save_state("edit", force=True)
         ed.lines = editor.get("1.0", "end-1c").split("\n")
         editor.edit_modified(False)
+        app.after_idle(update_code_view)
 
     cursor = position("insert")
     ed.sel_anchor = None
@@ -271,7 +502,7 @@ def render():
     editor.mark_set("insert", f"{ed.cursor_y + 1}.{ed.cursor_x}")
     editor.see("insert")
     update_status()
-    update_line_numbers()
+    update_code_view()
     highlight_current_line()
 
 current_folder = os.path.dirname(os.path.abspath(ed.filename))
@@ -288,6 +519,7 @@ def open_file(path):
         ed = Editor(path)
     except (OSError,UnicodeDecodeError):
         return
+    folded_lines.clear()
     render()
     load_files()
 
@@ -397,6 +629,144 @@ def load_files():
 
     add_entries(current_folder)
 
+
+
+themes = {
+    "Dark": {
+        "background": "#17191f", "panel": "#20232b", "raised": "#292d37", "muted": "#929aaa",
+        "text": "#e3e7ee", "guide": "#343844", "space": "#343844", "tab": "#46516a", "accent": "#3478d4"
+    },
+    "Light": {
+        "background": "#f5f6f8", "panel": "#e5e8ed", "raised": "#d5dae2", "muted": "#626b78",
+        "text": "#20242b", "guide": "#c5ccd6", "space": "#d9dee6", "tab": "#c3d5ed", "accent": "#2768b2"
+    },
+    "Midnight": {
+        "background": "#111827", "panel": "#1b2638", "raised": "#27364d", "muted": "#93a4bd",
+        "text": "#e5edf7", "guide": "#30415b", "space": "#30415b", "tab": "#3b5274", "accent": "#5488d8"
+    }
+}
+
+
+def apply_theme(name):
+    global theme_name, background, panel, raised, muted, text_color
+    global guide_color, space_color, tab_color, accent_color
+    theme_name = name
+    colors = themes[name]
+    background = colors["background"]
+    panel = colors["panel"]
+    raised = colors["raised"]
+    muted = colors["muted"]
+    text_color = colors["text"]
+    guide_color = colors["guide"]
+    space_color = colors["space"]
+    tab_color = colors["tab"]
+    accent_color = colors["accent"]
+    ctk.set_appearance_mode("light" if name == "Light" else "dark")
+    app.configure(fg_color=background)
+    toolbar.configure(fg_color=panel)
+    status.configure(fg_color=panel, text_color=muted)
+    output_panel.configure(fg_color=panel)
+    sidebar.configure(fg_color=panel)
+    file_list.configure(scrollbar_button_color=raised, scrollbar_button_hover_color=raised)
+    editor_area.configure(fg_color=background)
+    line_numbers.configure(bg=background)
+    divider.configure(fg_color=raised)
+    editor.configure(fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color=raised)
+    editor._textbox.configure(insertbackground=text_color)
+    output_text.configure(fg_color=background, text_color=text_color)
+    title_label.configure(text_color=text_color)
+    breadcrumb.configure(text_color=muted)
+    explorer_title.configure(text_color=muted)
+    refresh_button.configure(text_color=text_color, hover_color=raised)
+    new_file_button.configure(text_color=text_color, hover_color=raised)
+    open_folder_button.configure(text_color=text_color, hover_color=raised)
+    settings_button.configure(text_color=text_color, hover_color=raised)
+    view_button.configure(text_color=text_color, hover_color=raised)
+    run_button.configure(fg_color=accent_color, hover_color=raised)
+    output_title.configure(text_color=muted)
+    output_close_button.configure(text_color=muted, hover_color=raised)
+    editor.tag_config("current_line", background=raised)
+    editor.tag_config("whitespace_space", background=space_color)
+    editor.tag_config("whitespace_tab", background=tab_color, underline=True)
+    editor.tag_config("syntax_keyword", foreground="#c678dd" if name != "Light" else "#8b3fb0")
+    editor.tag_config("syntax_string", foreground="#98c379" if name != "Light" else "#327a38")
+    editor.tag_config("syntax_comment", foreground=muted)
+    editor.tag_config("syntax_number", foreground="#d19a66" if name != "Light" else "#a85d19")
+    editor.tag_config("syntax_definition", foreground=accent_color)
+    editor.tag_config("syntax_tag", foreground="#e06c75" if name != "Light" else "#b73543")
+    editor.tag_config("syntax_attribute", foreground="#d19a66" if name != "Light" else "#a85d19")
+    if "settings_window" in globals() and settings_window.winfo_exists():
+        settings_window.configure(fg_color=panel)
+    load_files()
+    update_code_view()
+
+
+def set_font_size(value):
+    global font_size
+    font_size = max(5, min(int(value), 40))
+    editor.configure(font=("monospace", font_size))
+    line_numbers.configure(width=max(48, font_size * 3 + 6))
+    set_tab_width(tab_width)
+    update_line_numbers()
+
+
+def set_tab_width(value):
+    global tab_width
+    tab_width = int(value)
+    space_width = tkfont.Font(root=app, font=editor._textbox.cget("font")).measure(" ")
+    editor._textbox.configure(tabs=(space_width * tab_width,))
+    update_line_numbers()
+
+
+def open_settings():
+    global settings_window
+    if "settings_window" in globals() and settings_window.winfo_exists():
+        settings_window.lift()
+        return
+    settings_window = ctk.CTkToplevel(app)
+    settings_window.title("Editor Settings")
+    settings_window.geometry("300x245")
+    settings_window.resizable(False, False)
+    settings_window.configure(fg_color=panel)
+    ctk.CTkLabel(settings_window, text="Theme", anchor="w").pack(fill="x", padx=20, pady=(18, 4))
+    theme_menu = ctk.CTkOptionMenu(settings_window, values=list(themes), command=apply_theme)
+    theme_menu.set(theme_name)
+    theme_menu.pack(fill="x", padx=20)
+    ctk.CTkLabel(settings_window, text="Font size", anchor="w").pack(fill="x", padx=20, pady=(12, 4))
+    font_menu = ctk.CTkOptionMenu(settings_window, values=[str(size) for size in range(8, 41, 2)], command=set_font_size)
+    font_menu.set(str(max(8, min(40, font_size - font_size % 2))))
+    font_menu.pack(fill="x", padx=20)
+    ctk.CTkLabel(settings_window, text="Tab width", anchor="w").pack(fill="x", padx=20, pady=(12, 4))
+    tab_menu = ctk.CTkOptionMenu(settings_window, values=["2", "4", "8"], command=set_tab_width)
+    tab_menu.set(str(tab_width))
+    tab_menu.pack(fill="x", padx=20)
+
+
+def show_view_menu():
+    menu = Menu(app, tearoff=0)
+    menu.add_checkbutton(label="Indent guides", variable=show_guides_var, command=toggle_guides)
+    menu.add_checkbutton(label="Show whitespace", variable=show_whitespace_var, command=toggle_whitespace)
+    menu.add_separator()
+    menu.add_command(label="Go to Line  Ctrl+G", command=go_to_line)
+    menu.add_separator()
+    menu.add_command(label="Fold all", command=fold_all)
+    menu.add_command(label="Unfold all", command=unfold_all)
+    try:
+        menu.tk_popup(view_button.winfo_rootx(), view_button.winfo_rooty() + view_button.winfo_height())
+    finally:
+        menu.grab_release()
+
+
+def toggle_guides():
+    global show_guides
+    show_guides = show_guides_var.get()
+    update_line_numbers()
+
+
+def toggle_whitespace():
+    global show_whitespace
+    show_whitespace = show_whitespace_var.get()
+    update_whitespace()
 
 
 def create_file():
@@ -577,7 +947,30 @@ def select_all(event):
     return "break"
 
 
+def go_to_line(event=None):
+    value = ctk.CTkInputDialog(text="Line number:", title="Go to Line").get_input()
+    if value is None:
+        return "break"
+    try:
+        row = int(value)
+    except ValueError:
+        return "break"
+    line_count = int(editor.index("end-1c").split(".")[0])
+    if row < 1 or row > line_count:
+        return "break"
+    for start, end in fold_blocks_map.items():
+        if start < row <= end:
+            folded_lines.discard(start)
+    update_fold_blocks()
+    editor.mark_set("insert", f"{row}.0")
+    editor.see("insert")
+    editor.focus_set()
+    sync()
+    return "break"
+
+
 editor.bind("<Control-s>", lambda e: run(ed.save))
+editor.bind("<Control-g>", go_to_line)
 editor.bind("<<Undo>>", lambda e: run(ed.undo))
 editor.bind("<<Redo>>", lambda e: run(ed.redo))
 editor.bind("<Control-y>", lambda e: run(ed.redo))
@@ -589,14 +982,12 @@ editor.bind("<<Paste>>", paste)
 editor.bind("<Return>", lambda e: run(ed.newline))
 editor.bind("<BackSpace>", lambda e: run(ed.backspace))
 editor.bind("<Delete>", lambda e: run(ed.delete))
-editor.bind("<Tab>", lambda e: run(ed.insert_tab))
+editor.bind("<Tab>", lambda e: run(ed.insert_tab, tab_width))
 
 
 
 
 def on_key(event):
-    # Control shortcuts can have a printable event.char (for example Ctrl+=).
-    # Leave those events to their shortcut bindings instead of inserting them.
     if not (event.state & 0x4) and len(event.char) == 1 and event.char.isprintable():
         return run(ed.insert_char, event.char)
     app.after_idle(sync)
