@@ -60,10 +60,11 @@ header.pack(fill="x")
 header.pack_propagate(False)
 
 ctk.CTkLabel(header, text="EXPLORER", anchor="w", font=("Segoe UI", 11, "bold"), text_color=muted).pack(side="left", padx=14)
+
+
+ctk.CTkButton(header,text="🔄",width=28,height=28,corner_radius=2,fg_color="transparent",hover_color=raised,text_color=text_color, font=("Segoe UI", 17), command=lambda: refresh_explorer()).pack(side="right", padx=6)
 ctk.CTkButton(header, text="+", width=28, height=28, corner_radius=6, fg_color="transparent", hover_color=raised, text_color=text_color, font=("Segoe UI", 17), command=lambda: create_file()).pack(side="right", padx=8)
 ctk.CTkButton(header,text="📂",width=28,height=28,corner_radius=4,fg_color="transparent",hover_color=raised,text_color=text_color, font=("Segoe UI", 17), command=lambda: open_folder()).pack(side="right", padx=6)
-
-
 
 file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transparent", scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 file_list.pack(fill="both", expand=True)
@@ -315,6 +316,10 @@ def open_folder():
     load_files()
 
     
+
+def refresh_explorer():
+
+    load_files()
 
 
 
