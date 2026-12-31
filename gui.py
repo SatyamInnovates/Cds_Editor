@@ -11,6 +11,9 @@ import shutil
 
 ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
 save_job = None
+font_size = 14
+
+
 
 if not ed.filename:
     current_file = "Untitled.txt"
@@ -93,8 +96,56 @@ line_numbers = Canvas(editor_area,width=48,bg=background,highlightthickness=0)
 line_numbers.pack(side="left",fill="y")
 
 
-editor = ctk.CTkTextbox(editor_area, font=("Consolas", 14), corner_radius=0, border_width=0, fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
+editor = ctk.CTkTextbox(editor_area, font=("monospace", font_size), corner_radius=0, border_width=0, fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 editor.pack(side="left", fill="both", expand=True)
+
+
+
+def change_font(step):
+    global font_size
+
+    font_size =  max(5,min(font_size + step, 40))
+    editor.configure(font=("monospace",font_size))
+    line_numbers.configure(width=max(48,font_size * 3 + 6))
+
+    app.after_idle(update_line_numbers)
+    return "break"
+
+    
+def reset_font(event=None):
+    global font_size
+    font_size = 14
+    return change_font(0)
+
+
+def zoom_shortcut(event):
+    key = event.keysym.lower()
+    if key in {"equal", "plus", "kp_add"}:
+        return change_font(2)
+    if key in {"minus", "kp_subtract"}:
+        return change_font(-2)
+    if key in {"0", "kp_0"}:
+        return reset_font()
+
+
+# Use bind_all because key events come from the focused inner Tk text widget,
+# not from the root window itself. Inspecting keysym also handles shifted '='.
+app.bind_all("<Control-KeyPress>", zoom_shortcut, add="+")
+
+
+def zoom_with_wheel(event):
+    if event.delta > 0:
+        change_font(2)
+    elif event.delta < 0:
+        change_font(-2)
+    return "break"
+
+
+# MouseWheel is used on Windows and macOS; Button-4/5 are used on Linux.
+editor.bind("<Control-MouseWheel>", zoom_with_wheel)
+editor.bind("<Control-Button-4>", lambda e: change_font(2))
+editor.bind("<Control-Button-5>", lambda e: change_font(-2))
+    
 
 
 def update_line_numbers():
@@ -110,7 +161,8 @@ def update_line_numbers():
         y = dline[1] + editor._textbox.winfo_y()
 
         linenum = i.split(".")[0]
-        line_numbers.create_text(40, y, anchor="ne", text=linenum, fill=muted, font=editor._textbox.cget("font"))
+        x = int(line_numbers.cget("width")) - 8
+        line_numbers.create_text(x, y, anchor="ne", text=linenum, fill=muted, font=editor._textbox.cget("font"))
 
         i = editor._textbox.index(f"{i}+1line")
 
@@ -537,11 +589,21 @@ editor.bind("<Tab>", lambda e: run(ed.insert_tab))
 
 
 def on_key(event):
-    if len(event.char) == 1 and event.char.isprintable():
+    # Control shortcuts can have a printable event.char (for example Ctrl+=).
+    # Leave those events to their shortcut bindings instead of inserting them.
+    if not (event.state & 0x4) and len(event.char) == 1 and event.char.isprintable():
         return run(ed.insert_char, event.char)
     app.after_idle(sync)
 
 
+def editor_zoom_shortcut(event):
+    result = zoom_shortcut(event)
+    if result is not None:
+        return result
+    return on_key(event)
+
+
+editor.bind("<Control-KeyPress>", editor_zoom_shortcut, add="+")
 editor.bind("<Key>", on_key)
 editor.bind("<Button-1>", lambda e: app.after_idle(sync))
 editor.bind("<ButtonRelease-1>", sync)
