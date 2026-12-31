@@ -67,7 +67,10 @@ run_button.pack(side="right", padx=8)
 status = ctk.CTkLabel(app, text="", anchor="w", padx=12, height=30, fg_color=panel, text_color=muted, font=("Segoe UI", 11))
 status.pack(side="bottom", fill="x")
 
-output_panel = ctk.CTkFrame(app, height=190, corner_radius=0, fg_color=panel)
+output_panel = ctk.CTkFrame(app, corner_radius=0, fg_color=panel)
+output_panel.pack_propagate(False)
+output_divider = ctk.CTkFrame(output_panel,height=5,corner_radius=0,fg_color="#343844",cursor="sb_v_double_arrow")
+output_divider.pack(side="top",fill="x")
 output_header = ctk.CTkFrame(output_panel, height=36, fg_color="transparent")
 output_header.pack(fill="x", padx=12)
 output_header.pack_propagate(False)
@@ -100,6 +103,9 @@ file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transpare
 file_list.pack(fill="both", expand=True)
 
 
+
+
+
 divider = ctk.CTkFrame(app, width=1, corner_radius=0, fg_color="#343844", cursor="sb_h_double_arrow")
 divider.pack(side="left", fill="y")
 
@@ -107,6 +113,15 @@ def resize_sidebar(event):
     new_w = event.x_root - sidebar.winfo_rootx()
     new_width =  max(100,min(new_w , 400))
     sidebar.configure(width=new_width)
+
+def resize_output(event):
+    new_h = status.winfo_rooty() - event.y_root
+    new_height =  max(100,min(new_h , app.winfo_height() - 120))
+    output_panel.configure(height=new_height)
+
+
+output_divider.bind("<B1-Motion>",resize_output)
+
 
      
 divider.bind("<B1-Motion>",resize_sidebar)   
@@ -228,7 +243,7 @@ def toggle_output():
     if output_panel.winfo_manager():
         output_panel.pack_forget()
     else:
-        output_panel.pack(side="bottom", fill="x")
+        output_panel.pack(side="bottom", fill="x",before=editor_area)
 
 
 def run_file():
@@ -710,6 +725,9 @@ def apply_theme(name):
     editor_area.configure(fg_color=background)
     line_numbers.configure(bg=background)
     divider.configure(fg_color=raised)
+    output_divider.configure(fg_color=raised)
+
+
     editor.configure(fg_color=background, text_color=text_color, scrollbar_button_color=raised, scrollbar_button_hover_color=raised)
     editor._textbox.configure(insertbackground=text_color)
     output_text.configure(fg_color=background, text_color=text_color)
