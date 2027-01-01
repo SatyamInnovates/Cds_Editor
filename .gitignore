@@ -14,3 +14,6 @@ venv/
 
 # Editor scratch file
 /Untitled.txt
+
+*.tar.gz
+CDS-Terminal.spec
