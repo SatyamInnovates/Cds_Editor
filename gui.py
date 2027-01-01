@@ -267,7 +267,8 @@ def run_file():
         toggle_output()
     path = os.path.abspath(ed.filename)
     folder = os.path.dirname(path)
-    command = f"cd {shlex.quote(folder)} && {shlex.quote(sys.executable)} {shlex.quote(path)}"
+    python = "python3" if getattr(sys, "frozen", False) else sys.executable
+    command = f"cd {shlex.quote(folder)} && {shlex.quote(python)} {shlex.quote(path)}"
     send_shell_command(command)
 
 
@@ -1248,7 +1249,22 @@ def schedule_autosave():
     save_job = app.after(1000,do_autosave)
 
 
+def on_close():
+    global save_job
+    sync()
+    if save_job is not None:
+        app.after_cancel(save_job)
+        save_job = None
+    if ed.dirty:
+        try:
+            ed.save()
+        except (OSError, UnicodeError) as e:
+            messagebox.showerror("Save failed", str(e))
+            return
+    app.destroy()
 
+
+app.protocol("WM_DELETE_WINDOW", on_close)
 render()
 load_files()
 editor.focus_set()

@@ -1,0 +1,16 @@
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local environments
+.venv/
+venv/
+.env
+
+# Packaging output
+/build/
+/dist/
+*.egg-info/
+
+# Editor scratch file
+/Untitled.txt
