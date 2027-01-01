@@ -524,6 +524,9 @@ output_text.mark_gravity("input_start", "left")
 def show_shell_output():
     while not shell_queue.empty():
         incoming = shell_queue.get()
+        if incoming.startswith("@@"):
+            incoming = incoming[2:]
+            incoming = incoming.strip() +  "$ "
         typed = output_text.get("input_start", "end-1c")
         output_text.delete("input_start", "end-1c")
         output_text.insert("input_start", incoming)
@@ -536,7 +539,7 @@ def show_shell_output():
 
 def send_shell_command(command):
     shell.stdin.write(command + "\n")
-    shell.stdin.write("printf '\\n--------\\n'\n")
+    shell.stdin.write("printf '@@%s\\n' \"$PWD\"\n")
     shell.stdin.flush()
 
 
@@ -545,8 +548,8 @@ def on_enter(event):
     output_text.insert("end", "\n")
     output_text.mark_set("insert", "end-1c")
     output_text.mark_set("input_start", "end-1c")
-    if command.strip():
-        send_shell_command(command)
+    
+    send_shell_command(command)
     return "break"                
 
 def on_backspace(event):
@@ -555,6 +558,13 @@ def on_backspace(event):
 
 
 def keep_shell_input(event):
+    if event.keysym in ("Control_L","Control_R","Shift_L","Shift_R"):
+        return
+
+    if event.state & 0x4 and event.keysym.lower() == "c":
+        return
+    
+
     if output_text.compare("insert", "<", "input_start"):
         output_text.tag_remove("sel", "1.0", "end")
         output_text.mark_set("insert", "end-1c")
