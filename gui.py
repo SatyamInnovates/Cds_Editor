@@ -9,15 +9,21 @@ from engine import Editor
 import shutil
 import threading
 import queue
+import pty
+
+
 
 ed = Editor(sys.argv[1] if len(sys.argv) > 1 else "Untitled.txt")
 save_job = None
 font_size = 14
 
-shell_name = os.environ.get("SHELL", "/bin/bash")
-shell = subprocess.Popen([shell_name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
+pid,fd = pty.fork()
 
+if pid == 0:
+    os.environ["TERM"] = "xterm-256color"
+    os.environ["PYTHON_BASIC_REPL"] = "1"
+    os.execvp("bash",["bash"])
 
 
 if not ed.filename:
@@ -512,21 +518,33 @@ def sync(event=None):
 
 shell_queue = queue.Queue()
 
-def read_shell():                       
-    for line in shell.stdout:
-        shell_queue.put(line)
+
 
 
 output_text.mark_set("input_start", "end-1c")    
 output_text.mark_gravity("input_start", "left")
 
 
+
+ANSI = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\r|\x07")
+
+def read_shell():                       
+    while True:
+        try:
+            data =os.read(fd,1024)
+        except OSError:
+            break
+        if not data:
+            break
+
+
+        shell_queue.put(data.decode(errors="replace"))
+
+
+
 def show_shell_output():
     while not shell_queue.empty():
-        incoming = shell_queue.get()
-        if incoming.startswith("@@"):
-            incoming = incoming[2:]
-            incoming = incoming.strip() +  "$ "
+        incoming = ANSI.sub("", shell_queue.get())
         typed = output_text.get("input_start", "end-1c")
         output_text.delete("input_start", "end-1c")
         output_text.insert("input_start", incoming)
@@ -538,19 +556,27 @@ def show_shell_output():
 
 
 def send_shell_command(command):
-    shell.stdin.write(command + "\n")
-    shell.stdin.write("printf '@@%s\\n' \"$PWD\"\n")
-    shell.stdin.flush()
+    os.write(fd,(command + "\n").encode())
+
 
 
 def on_enter(event):
-    command = output_text.get("input_start", "end-1c")  
-    output_text.insert("end", "\n")
-    output_text.mark_set("insert", "end-1c")
-    output_text.mark_set("input_start", "end-1c")
-    
+    command = output_text.get("input_start", "end-1c")
+    output_text.delete("input_start", "end-1c")  
     send_shell_command(command)
-    return "break"                
+    return "break"
+
+
+def on_ctrl_c(event):
+    if output_text.tag_ranges("sel"):
+        return                          
+    os.write(fd, b"\x03")              
+    output_text.delete("input_start", "end-1c")
+    return "break"
+
+
+output_text.bind("<Control-c>",on_ctrl_c)
+
 
 def on_backspace(event):
     if output_text.compare("insert", "<=", "input_start"):
@@ -1171,15 +1197,6 @@ def schedule_autosave():
 
 
     save_job = app.after(1000,do_autosave)
-
-
-
-
-
-
-
-
-
 
 
 
