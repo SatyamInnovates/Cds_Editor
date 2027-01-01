@@ -90,7 +90,7 @@ output_title = ctk.CTkLabel(output_header, text="TERMINAL", font=("Segoe UI", 10
 output_title.pack(side="left")
 output_close_button = ctk.CTkButton(output_header, text="×", width=28, height=26, corner_radius=5, fg_color="transparent", hover_color=raised, text_color=muted, command=lambda: toggle_output())
 output_close_button.pack(side="right", pady=4)
-output_text = ctk.CTkTextbox(output_panel, height=145, corner_radius=6, border_width=0, fg_color=background, text_color=text_color, font=("Consolas", 12), wrap="word")
+output_text = ctk.CTkTextbox(output_panel, height=145, corner_radius=6, border_width=0, fg_color=background, text_color=text_color, font=("Nerd Font", 12), wrap="word")
 output_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
 
@@ -113,6 +113,7 @@ open_folder_button.pack(side="right", padx=6)
 
 file_list = ctk.CTkScrollableFrame(sidebar, corner_radius=0, fg_color="transparent", scrollbar_button_color=raised, scrollbar_button_hover_color="#3a404d")
 file_list.pack(fill="both", expand=True)
+
 
 
 
@@ -143,7 +144,7 @@ editor_area.pack(fill="both",expand=True)
 
 open_tabs = {}
 
-tab_bar = ctk.CTkFrame(editor_area,height=34,fg_color="#131c3a",corner_radius=0)
+tab_bar = ctk.CTkFrame(editor_area,height=34,fg_color=background,corner_radius=0)
 tab_bar.pack(fill="x",side="top")
 tab_bar.pack_propagate(False)
 
@@ -644,8 +645,8 @@ def add_tab(path):
             width=0,
             height=28,
             corner_radius=4,
-            fg_color="#0A0C11",
-            hover_color="#262A27",
+            fg_color=background,
+            hover_color=raised,
             command=lambda p=path: open_file(p),
         )
         btn.pack(side="left",padx=(4,0),pady=3)
@@ -672,6 +673,55 @@ def open_file(path):
     render()
     load_files()
     add_tab(ed.filename)
+
+
+
+def refresh_editor(event=None):
+    global ed,save_job
+
+    sync()
+    path = ed.filename
+
+    if not os.path.isfile(path):
+        update_code_view()
+        load_files()
+        return "break"
+
+
+    if ed.dirty or save_job is not None:
+        ok = messagebox.askyesno(
+            "Reload File",
+            f"{os.path.basename(path)} has unsaved changes. Reload from disk anyway?"
+        )
+        if not ok:
+            return "break"
+        if save_job is not None:
+            app.after_cancel(save_job)
+            save_job = None
+
+    old_y,old_x = ed.cursor_y,ed.cursor_x
+
+
+    try:
+        ed = Editor(path)
+    except (OSError, UnicodeDecodeError) as e:
+        messagebox.showerror("Error", f"Could not reload file: {e}")
+        return "break"
+
+    if ed.lines:
+        ed.cursor_y = min(old_y, len(ed.lines) - 1)
+        ed.cursor_x = min(old_x, len(ed.lines[ed.cursor_y]))
+
+    folded_lines.clear()
+    render()
+    load_files()
+    return "break"
+
+
+
+refresh_editor_button = ctk.CTkButton(toolbar, text="↻", width=34, height=30, corner_radius=6,fg_color="transparent", hover_color=raised, text_color=text_color,font=("Segoe UI", 15), command=lambda: refresh_editor())
+refresh_editor_button.pack(side="right", padx=4)
+
 
 
 def toggle_folder(path):
@@ -721,7 +771,6 @@ def bind_right_click(btn, path):
     for widget in (btn, getattr(btn, "_canvas", None), getattr(btn, "_text_label", None)):
         if widget is not None:
             widget.bind("<Button-3>", lambda e, p=path: show_menu(e, p))
-
 
 
 def load_files():
